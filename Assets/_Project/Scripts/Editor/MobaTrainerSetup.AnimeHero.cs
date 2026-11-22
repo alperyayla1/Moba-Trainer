@@ -15,7 +15,7 @@ namespace MobaTrainer.EditorTools
     {
         private const string AnimeHeroDir = ArtDir + "/Characters/AnimeHero";
         /// <summary>Rest height of the source model and its native run speed (units/s) at that height.</summary>
-        private const float AnimeSourceHeight = 2.160407f, AnimeNativeRunSpeed = 3.25f;
+        private const float AnimeSourceHeight = 2.158407f, AnimeNativeRunSpeed = 3.25f;
 
         private static CharacterBuild BuildAnimeHero(Transform parent)
         {
@@ -78,7 +78,7 @@ namespace MobaTrainer.EditorTools
                     bool d = false;
                     if (normal && imp.textureType != TextureImporterType.NormalMap) { imp.textureType = TextureImporterType.NormalMap; d = true; }
                     if (!normal && linear && imp.sRGBTexture) { imp.sRGBTexture = false; d = true; }
-                    if (imp.maxTextureSize != 2048) { imp.maxTextureSize = 2048; d = true; }
+                    if (imp.maxTextureSize != 4096) { imp.maxTextureSize = 4096; d = true; }   // 4K detail atlas
                     if (d) imp.SaveAndReimport();
                 }
                 return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
