@@ -6,8 +6,8 @@ from hero_lib import *
 import paint
 
 NAMES = ["Longsight", "Leech", "Anchor", "Cinder", "Halo"]
-SPEC = {"w_body": ("6E7286", .42, .45, 0), "w_dark": ("262837", .5, .35, 0), "w_steel": ("A4AEC2", .3, .85, 0), "w_blue": ("4B3A86", .45, .1, 0), "w_coral": ("C9BCF2", .6, 0, 0), "w_grip": ("2B2126", .8, 0, 0),
-        "w_Longsight": ("F2C14E", .3, 0, 1.5), "w_Leech": ("FF6F91", .3, 0, 1.5), "w_Anchor": ("2FB5A8", .3, 0, 1.5), "w_Cinder": ("FF7A1F", .3, 0, 1.5), "w_Halo": ("B9D4FF", .3, 0, 1.5)}
+SPEC = {"w_body": ("343741", .40, .55, 0), "w_dark": ("17181E", .5, .4, 0), "w_steel": ("9299A8", .3, .85, 0), "w_blue": ("22232B", .5, .3, 0), "w_coral": ("4A121B", .5, .1, 0), "w_grip": ("151418", .8, 0, 0),
+        "w_Longsight": ("C9983A", .3, 0, .9), "w_Leech": ("C23A5E", .3, 0, .9), "w_Anchor": ("23968C", .3, 0, .9), "w_Cinder": ("D9661C", .3, 0, .9), "w_Halo": ("9DB8E0", .3, 0, .9)}
 
 
 class Gun(Model):
@@ -35,7 +35,7 @@ def make(name, mats):
         g.grip()
         g.box("w_body", (0, -.06, .030), (.060, .20, .062), b=.014); g.box("w_dark", (0, -.17, .026), (.074, .05, .054), b=.010)
         for x in (-.022, .022): g.rod("w_steel", -.19, -.40, .010, .004, x=x, z=.028); g.rod(c, -.195, -.225, .0135, .0135, x=x, z=.028)
-        g.tube(c, [(0, .02, .085), (0, -.04, .087), (0, -.12, .085)], [.022, .026, .022], "W", steps=7, sides=16, up=(0, 0, 1))
+        g.tube(c, [(0, .02, .085), (0, -.04, .087), (0, -.12, .085)], [.015, .018, .015], "W", steps=7, sides=16, up=(0, 0, 1))
         for y in (.03, -.13): g.ring("w_steel", (0, y, .086), .024, (.006, .007), "W", axis=(0, 1, 0), sides=18, wall=6)
         g.tube("w_coral", [(.020, .03, .080), (.046, .01, .050), (.034, -.05, .010)], [.006] * 3, "W", steps=9, sides=8)
         g.box("w_blue", (0, .050, .022), (.050, .035, .055), b=.010)
@@ -125,7 +125,20 @@ if __name__ == "__main__":
             P.append(f"{out}/_w{len(P)}.png"); shoot(cam, 0, P[-1], -68, 16, at=(0, -.2, .03) if n != "Sentry" else (0, 0, .4))
         contact(P, f"{out}/weapons_look.png", 3)
     else:
-        bake(list(ob.values()), out, "ArmorerWeapons", 1024, {k: (lambda nt, q=q["paint"]: paint.color(nt, q)) for k, q in MT.items()})
+        # One spread-out copy of all guns is baked: at the same spot they would shade each other, and one by one the edge
+        # padding of each gun would be painted over its neighbours' pieces of the texture.
+        for o in bpy.data.objects: o.select_set(o in ob.values())
+        bpy.context.view_layer.objects.active = next(iter(ob.values()))
+        bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.0025, area_weight=.3); bpy.ops.object.mode_set(mode="OBJECT")
+        copies = []
+        for i, o in enumerate(ob.values()):
+            q = o.copy(); q.data = o.data.copy(); q.location.x = i * 3; bpy.context.collection.objects.link(q); copies.append(q); o.hide_render = True
+        for o in bpy.data.objects: o.select_set(o in copies)
+        bpy.context.view_layer.objects.active = copies[0]; bpy.ops.object.join(); sheet = copies[0]
+        bake([sheet], out, "ArmorerWeapons", 2048, {k: (lambda nt, q=q["paint"]: paint.color(nt, q)) for k, q in MT.items()}, layout=lambda: None)
+        for o in ob.values():
+            o.hide_render = False; o.data.materials.clear(); o.data.materials.append(sheet.data.materials[0]); o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
+        bpy.data.objects.remove(sheet)
         export(f"{out}/ArmorerWeapons.fbx", list(ob.values()), anim=False)
         bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=f"{out}/ArmorerWeapons.blend", compress=True)

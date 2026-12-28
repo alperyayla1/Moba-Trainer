@@ -58,15 +58,14 @@ class Model:
         self.bones, self.mats, self.parts = bones, mats, []
         self.group = "Body"
         self.trust = False                                                            # True: faces already point outward, leave them alone
-        self.hint = None                                                              # how unwrap.py may flatten the next part
 
     # every part: verts, faces, material, allowed bones (weights by distance) or a fixed {bone: weight}
     def add(self, verts, faces, mat, bones, mirror=False, power=5, pat=None):   # pat: (across, along) per vertex, for stripes and seams
         assert mat in self.mats, mat
-        self.parts.append(([V(v) for v in verts], [tuple(f) for f in faces], mat, bones, self.group, power, pat, self.trust, self.hint))
+        self.parts.append(([V(v) for v in verts], [tuple(f) for f in faces], mat, bones, self.group, power, pat, self.trust))
         if mirror:
             mb = {flip_name(k): w for k, w in bones.items()} if isinstance(bones, dict) else [flip_name(x) for x in ([bones] if isinstance(bones, str) else bones)]
-            self.parts.append(([V((-v[0], v[1], v[2])) for v in verts], [tuple(reversed(f)) for f in faces], mat, mb, self.group, power, pat, self.trust, self.hint))
+            self.parts.append(([V((-v[0], v[1], v[2])) for v in verts], [tuple(reversed(f)) for f in faces], mat, mb, self.group, power, pat, self.trust))
 
     @staticmethod
     def _resample(rows, steps):
@@ -149,7 +148,7 @@ class Model:
         run = [0.0]
         for a, b in zip(rg, rg[1:]): run.append(run[-1] + (sum(a, V()) / n - sum(b, V()) / n).length)
         pat = [(k / n, run[i]) for i in range(m) for k in range(n)] + [(0.0, 0.0)] * (len(vs) - m * n)
-        self.hint = ("tube", n); self.add(vs, fs, mat, bones, mirror, power, pat); self.hint = None
+        self.add(vs, fs, mat, bones, mirror, power, pat)
         return rg
 
     def sheet(self, mat, grid, thick, bones, mirror=False, power=5):
@@ -180,7 +179,7 @@ class Model:
         run = [0.0]
         for i in range(1, r): run.append(run[-1] + (g[i][c // 2] - g[i - 1][c // 2]).length)
         pat = [(k / (c - 1), run[i]) for i in range(r) for k in range(c)] * 2
-        self.hint = ("sheet", c); self.add(vs, fs, mat, bones, mirror, power, pat); self.hint = None
+        self.add(vs, fs, mat, bones, mirror, power, pat)
 
     def arc_sheet(self, mat, pts, rad, arc, thick, bones, steps=None, sides=16, p=2.0, up=(0, -1, 0), mirror=False, power=5):
         self.sheet(mat, self.rings(pts, rad, steps, sides, p, up, arc), thick, bones, mirror, power)
@@ -720,7 +719,7 @@ def run_cycle(n, stride=.36, lift=.26, lean=11, bounce=.030, sink=.055, twist=9,
 
 # ---------------------------------------------------------------- bake and export
 
-def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None):   # paint / bump: material name -> function(node_tree) giving its colour / normal socket
+def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None, parts=None):   # paint / bump: material name -> function(node_tree) giving its colour / normal socket; parts: function(node_tree, "metal" or "rough")
     """One atlas for the objects: BaseColor (with soft baked shading), MetallicSmoothness, Emission and, with bump, a tangent-space Normal map."""
     for o in bpy.data.objects: o.select_set(False)
     for o in objs: o.select_set(True)
@@ -780,6 +779,7 @@ def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None):   # pa
                 mx = N("ShaderNodeVectorMath"); mx.operation = "SCALE"; mx.inputs[0].default_value = col[:3]
                 nt.links.new(total, mx.inputs["Scale"])
                 nt.links.new(mx.outputs[0], em.inputs[0])
+            elif kind == "MetallicSmoothness" and parts and m.name in parts: nt.links.new(parts[m.name](nt, "metal"), em.inputs[0])
             elif kind == "MetallicSmoothness": em.inputs[0].default_value = (metal, metal, metal, 1)
             else:                                                                              # skin glows a little, so faces stay readable in the shade
                 k = min(1, glow) if glow else .11 if m.name.startswith("skin") else 0
@@ -797,6 +797,8 @@ def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None):   # pa
                 e = next(q for q in m.node_tree.nodes if q.type == "EMISSION")
                 v = 1 - info[m.name][1]
                 e.inputs[0].default_value = (v, v, v, 1)
+                if parts and m.name in parts:
+                    inv = m.node_tree.nodes.new("ShaderNodeInvert"); m.node_tree.links.new(parts[m.name](m.node_tree, "rough"), inv.inputs["Color"]); m.node_tree.links.new(inv.outputs[0], e.inputs[0])
             for i, o in enumerate(objs):
                 for q in bpy.data.objects: q.select_set(q == o)
                 bpy.context.view_layer.objects.active = o

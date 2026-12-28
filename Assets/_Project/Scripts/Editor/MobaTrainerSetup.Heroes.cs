@@ -88,7 +88,8 @@ namespace MobaTrainer.EditorTools
 
         /// <param name="hero">Folder and file name under Art/Characters.</param>
         /// <param name="skin">Base colour texture without its ending; null = the hero's own.</param>
-        private static CharacterBuild BuildBlenderHero(Transform parent, string hero, float blenderWalkSpeed, string[] slotClips, string skin = null)
+        /// <param name="size">1 = as tall as the other heroes. Looks only: hitbox and ranges stay the same.</param>
+        private static CharacterBuild BuildBlenderHero(Transform parent, string hero, float blenderWalkSpeed, string[] slotClips, string skin = null, float size = 1f)
         {
             string dir = HeroArtDir + hero + "/", fbx = dir + hero + ".fbx";
             if (ImportModel(fbx, true) == null) return null;
@@ -108,7 +109,7 @@ namespace MobaTrainer.EditorTools
             var inst = (GameObject)Object.Instantiate(asset);
             inst.name = hero;
             inst.transform.SetParent(model, false);
-            float scale = HeroHeight / BlenderHeroHeight;
+            float scale = HeroHeight / BlenderHeroHeight * size;
             inst.transform.localScale *= scale;
             // Face +Z: in the attack clip the right hand points forward.
             clips["Attack"].SampleAnimation(inst, 0.2f);

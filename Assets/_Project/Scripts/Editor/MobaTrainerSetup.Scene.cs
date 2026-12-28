@@ -503,6 +503,7 @@ namespace MobaTrainer.EditorTools
                 {
                     displayName = "Armorer", model = armorer.body.model.gameObject, flashRenderers = armorer.body.flashRenderers,
                     q = a.weapons[0], w = a.swap, arsenal = true,        // no E, no R
+                    healthBarHeight = 2.95f + HeroHeight * (ArmorerSize - 1f),
                     maxHealth = 600f, moveSpeed = 3.25f, attackRange = 5.5f, attacksPerSecond = ArsenalData.ReferenceAttackSpeed * 2f, windupFraction = 0.15333f,
                     attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
                 },

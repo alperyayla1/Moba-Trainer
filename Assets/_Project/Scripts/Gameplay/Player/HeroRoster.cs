@@ -22,6 +22,8 @@ namespace MobaTrainer.Gameplay
             public AbilityDefinition q, w, e;
             [Tooltip("Uses the five-weapon ArsenalKit (Armorer).")]
             public bool arsenal;
+            [Tooltip("Height of the health bar above the ground (higher for a taller model).")]
+            public float healthBarHeight = 2.95f;
 
             [Header("Base stats (game scale: 1 unit = 100 MOBA units)")]
             public float maxHealth = 600f;
@@ -107,6 +109,11 @@ namespace MobaTrainer.Gameplay
             abilities.CancelAiming();
             if (unit != null && h.flashRenderers != null && h.flashRenderers.Length > 0) unit.SetFlashRenderers(h.flashRenderers);
             ApplyStats(h);
+            if (unit != null && unit.healthBar != null)
+            {
+                Transform bar = unit.healthBar.transform;
+                bar.localPosition = new Vector3(bar.localPosition.x, h.healthBarHeight, bar.localPosition.z);
+            }
             var kit = GetComponent<ArsenalKit>();
             if (kit != null) kit.SetActive(h.arsenal);   // after the slots: the kit puts the held weapon's skill on Q
 

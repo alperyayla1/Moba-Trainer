@@ -7,9 +7,9 @@ using UnityEngine;
 namespace MobaTrainer.EditorTools
 {
     /// <summary>
-    /// The Armorer (five-weapon marksman): midnight hair, headphones, a cobalt puffer jacket slipped off one shoulder and
-    /// coral webbing straps. Body, weapons and sentry come from Blender (Design Preview/Heroes). Both hands hold a
-    /// weapon; ArsenalKit shows the right one of the five in each.
+    /// The Armorer (five-weapon marksman): teal hair, green scarf, headphones, slim slate jacket and baggy cargos. The body is
+    /// the owner's Tripo Studio character, reworked in Blender like the weapons and the sentry (Design Preview/Heroes). Both
+    /// hands hold a weapon; ArsenalKit shows the right one of the five in each.
     /// </summary>
     public static partial class MobaTrainerSetup
     {
@@ -52,13 +52,16 @@ namespace MobaTrainer.EditorTools
         // ------------------------------------------------------------------ model
 
         /// <summary>Ground speed of the Walk clip in Blender units (printed by build_armorer.py).</summary>
-        private const float ArmorerWalkSpeed = 2.6429f;
+        private const float ArmorerWalkSpeed = 2.8991f;
+
+        /// <summary>Drawn larger than the other heroes so the dark outfit stays readable from the game camera.</summary>
+        private const float ArmorerSize = 1.25f;
         private const float MainWeaponScale = 1.15f, OffWeaponScale = 0.95f, SentryScale = 1.5f;
 
         private static ArmorerBuild BuildArmorer(Transform parent, Transform world)
         {
             var build = new ArmorerBuild { main = new GameObject[0], off = new GameObject[0], sentries = new Transform[0] };
-            build.body = BuildBlenderHero(parent, "Armorer", ArmorerWalkSpeed, new[] { "LongShot" });
+            build.body = BuildBlenderHero(parent, "Armorer", ArmorerWalkSpeed, new[] { "LongShot" }, null, ArmorerSize);
             string dir = HeroArtDir + "Armorer/";
             var gear = ImportModel(dir + "ArmorerWeapons.fbx", false) != null ? AssetDatabase.LoadAssetAtPath<GameObject>(dir + "ArmorerWeapons.fbx") : null;
             if (build.body == null || gear == null)
@@ -97,7 +100,7 @@ namespace MobaTrainer.EditorTools
                     var holder = new GameObject(ArsenalData.Names[i]).transform;
                     holder.SetParent(socket, false);
                     holder.rotation = model.rotation * Quaternion.LookRotation(new Vector3(inwards, 0.02f, 1f), Vector3.up);
-                    holder.localScale = Vector3.one * (size * HeroHeight / BlenderHeroHeight * model.lossyScale.x / socket.lossyScale.x);
+                    holder.localScale = Vector3.one * (size * ArmorerSize * HeroHeight / BlenderHeroHeight * model.lossyScale.x / socket.lossyScale.x);
                     Gear(ArsenalData.Names[i], holder);
                     set[i] = holder.gameObject;
                 }
