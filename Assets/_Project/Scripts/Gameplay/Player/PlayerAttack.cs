@@ -4,6 +4,22 @@ using UnityEngine;
 namespace MobaTrainer.Gameplay
 {
     /// <summary>
+    /// A hero whose attacks follow their own rules (the Armorer's weapons). Without one,
+    /// <see cref="PlayerAttack"/> works exactly as described there.
+    /// </summary>
+    public interface IAttackKit
+    {
+        /// <summary>Edge-to-edge range against this target (null = the general attack range).</summary>
+        float RangeFor(Unit target, float baseRange);
+        /// <summary>False = in range but not allowed to start an attack yet.</summary>
+        bool CanStartAttack(Unit target);
+        /// <summary>A windup starts: lock in the weapon and return its length.</summary>
+        float BeginAttack(Unit target, float baseWindup, out bool uncancellable);
+        /// <summary>The windup finished.</summary>
+        void FinishAttack(Unit target, float damage);
+    }
+
+    /// <summary>
     /// Auto-attack state machine built for orb-walking:
     /// <list type="bullet">
     /// <item>The attack timer starts when the windup starts (interval = 1 / attacksPerSecond).</item>
@@ -39,7 +55,20 @@ namespace MobaTrainer.Gameplay
         public bool Holding { get; private set; }
         public float WindupTime => windupFraction / Mathf.Max(0.01f, attacksPerSecond);
         public float Interval => 1f / Mathf.Max(0.01f, attacksPerSecond);
-        public float WindupProgress => CurrentState == State.Windup ? 1f - windupRemaining / Mathf.Max(0.0001f, WindupTime) : 0f;
+        public float WindupProgress => CurrentState == State.Windup ? 1f - windupRemaining / Mathf.Max(0.0001f, windupTotal) : 0f;
+
+        /// <summary>Set by HeroRoster / ArsenalKit for heroes with their own attack rules, else null.</summary>
+        [System.NonSerialized] public IAttackKit kit;
+        /// <summary>With a kit: orders this close to the end of a windup no longer cancel it (one 30 Hz tick).</summary>
+        public const float CancelGrace = 1f / 30f;
+        /// <summary>The current windup will finish whatever you order now; the order runs right after it.</summary>
+        public bool IsLockedIn => CurrentState == State.Windup && kit != null && (windupUncancellable || windupRemaining <= CancelGrace);
+        /// <summary>General attack range right now (the held weapon can change it).</summary>
+        public float CurrentRange => RangeTo(null);
+        private float RangeTo(Unit target) => kit != null ? kit.RangeFor(target, attackRange) : attackRange;
+        private Unit windupTarget;
+        private bool windupUncancellable;
+        private float windupTotal;
         public float CooldownRemaining => cooldownRemaining;
 
         // --- metrics (read by scenarios / stats) ---
@@ -70,6 +99,8 @@ namespace MobaTrainer.Gameplay
         {
             CurrentState = State.Idle;
             Target = null;
+            windupTarget = null;
+            motor.Held = false;
             AttackMoveActive = false;
             Holding = false;
             cooldownRemaining = 0f;
@@ -83,7 +114,7 @@ namespace MobaTrainer.Gameplay
             if (target == null) return false;
             Vector3 d = target.Position - self.Position;
             d.y = 0f;
-            float reach = attackRange + self.radius + target.radius;
+            float reach = RangeTo(target) + self.radius + target.radius;
             return d.sqrMagnitude <= reach * reach;
         }
 
@@ -107,7 +138,7 @@ namespace MobaTrainer.Gameplay
             Target = null;
             AttackMoveActive = true;
             attackMovePoint = Arena.ClampStatic(point, self.radius);
-            float reach = attackRange + self.radius + acquisitionBonus;
+            float reach = CurrentRange + self.radius + acquisitionBonus;
             if (SettingsManager.Current.attackMoveOnCursor)
             {
                 // "Attack move on cursor": of the enemies you can reach, hit the one closest to the CURSOR.
@@ -117,7 +148,7 @@ namespace MobaTrainer.Gameplay
             else
             {
                 // Default: the enemy closest to your CHAMPION, else one right at the clicked point.
-                Target = UnitRegistry.NearestHostile(self.team, self.Position, attackRange + self.radius)
+                Target = UnitRegistry.NearestHostile(self.team, self.Position, CurrentRange + self.radius)
                          ?? UnitRegistry.NearestHostile(self.team, point, acquisitionBonus + 1f);
             }
             if (Target == null) motor.MoveTo(point);
@@ -169,10 +200,18 @@ namespace MobaTrainer.Gameplay
             Holding = true;
         }
 
-        public void CancelWindup()
+        /// <summary>Makes the next attack available now (catching the returning disc).</summary>
+        public void ResetTimer()
         {
-            if (CurrentState != State.Windup) return;
+            if (CurrentState != State.Windup) cooldownRemaining = 0f;
+        }
+
+        /// <param name="force">Also ends a windup that orders can't cancel (death, instant abilities, menus).</param>
+        public void CancelWindup(bool force = false)
+        {
+            if (CurrentState != State.Windup || (!force && IsLockedIn)) return;
             CurrentState = State.Idle;
+            motor.Held = false;
             cooldownRemaining = 0f; // cancelled attacks refund the timer
             AttacksCancelled++;
             AttackCancelled?.Invoke();
@@ -189,7 +228,7 @@ namespace MobaTrainer.Gameplay
                 suspended = value;
                 if (value)
                 {
-                    CancelWindup();
+                    CancelWindup(true);
                     ClearOrders();
                 }
             }
@@ -203,19 +242,18 @@ namespace MobaTrainer.Gameplay
             if (cooldownRemaining > 0f) cooldownRemaining -= dt;
             if (suspended) return;
 
-            if (Target != null && !Target.IsAlive)
+            if (CurrentState == State.Windup && (windupTarget == null || !windupTarget.IsAlive))
             {
-                if (CurrentState == State.Windup)
-                {
-                    CurrentState = State.Idle;
-                    cooldownRemaining = 0f;
-                }
-                Target = null;
+                CurrentState = State.Idle;
+                motor.Held = false;
+                cooldownRemaining = 0f;
             }
+            if (Target != null && !Target.IsAlive) Target = null;
 
             if (CurrentState == State.Windup)
             {
-                motor.Face(Target.Position);
+                motor.Held = IsLockedIn;      // a move order given now waits for the shot, then runs
+                motor.Face(windupTarget.Position);
                 windupRemaining -= dt;
                 if (windupRemaining <= 0f) Commit();
                 return;
@@ -243,7 +281,7 @@ namespace MobaTrainer.Gameplay
             {
                 motor.Stop();
                 motor.Face(Target.Position);
-                if (cooldownRemaining <= 0f) StartWindup();
+                if (cooldownRemaining <= 0f && (kit == null || kit.CanStartAttack(Target))) StartWindup();
             }
             else if (Holding)
             {
@@ -259,7 +297,7 @@ namespace MobaTrainer.Gameplay
         {
             if (AttackMoveActive)
             {
-                float reach = attackRange + self.radius + acquisitionBonus;
+                float reach = CurrentRange + self.radius + acquisitionBonus;
                 Target = SettingsManager.Current.attackMoveOnCursor
                     ? ClosestTo(attackMovePoint, self.Position, reach)
                     : UnitRegistry.NearestHostile(self.team, self.Position, reach);
@@ -268,14 +306,17 @@ namespace MobaTrainer.Gameplay
             bool idle = !motor.HasDestination;
             if (Holding || (idle && !stopped && SettingsManager.Current.autoAttackWhenIdle))
             {
-                Target = UnitRegistry.NearestHostile(self.team, self.Position, attackRange + self.radius);
+                Target = UnitRegistry.NearestHostile(self.team, self.Position, CurrentRange + self.radius);
             }
         }
 
         private void StartWindup()
         {
             CurrentState = State.Windup;
-            windupRemaining = WindupTime;
+            windupTarget = Target;
+            windupUncancellable = false;
+            windupTotal = kit != null ? kit.BeginAttack(Target, WindupTime, out windupUncancellable) : WindupTime;
+            windupRemaining = windupTotal;
             cooldownRemaining = Interval;
             AttacksStarted++;
         }
@@ -284,8 +325,10 @@ namespace MobaTrainer.Gameplay
         {
             CurrentState = State.Idle;
             AttacksCompleted++;
-            Unit t = Target;
-            if (ranged && PlayerSkillSystem.Instance != null)
+            motor.Held = false;
+            Unit t = windupTarget;
+            if (kit != null) kit.FinishAttack(t, damage);
+            else if (ranged && PlayerSkillSystem.Instance != null)
             {
                 PlayerSkillSystem.Instance.FireHoming(self, t, projectileSpeed, damage);
             }
@@ -295,7 +338,7 @@ namespace MobaTrainer.Gameplay
             }
             AttackCommitted?.Invoke(t);
 
-            if (AttackMoveActive && !t.IsAlive) Target = null;
+            if (AttackMoveActive && !t.IsAlive && Target == t) Target = null;
         }
     }
 }

@@ -99,7 +99,7 @@ namespace MobaTrainer.Gameplay
             shieldTimer = 0f;
             flashTimer = 0f;
             markTimer = 0f;
-            stunTimer = slowTimer = slowPct = slowEndPct = slowTotal = 0f;
+            stunTimer = rootTimer = slowTimer = slowPct = slowEndPct = slowTotal = slowDecay = 0f;
             ApplyFlash(0f);
             if (healthBar != null) healthBar.SetValue(1f, 0f);
         }
@@ -168,17 +168,21 @@ namespace MobaTrainer.Gameplay
 
         /// <summary>True while stunned: AI stops moving, attacking and casting.</summary>
         public bool IsStunned => stunTimer > 0f;
-        /// <summary>Multiply movement speed by this (0 while stunned, 1 - slow otherwise).</summary>
-        public float MoveMultiplier => stunTimer > 0f ? 0f : 1f - CurrentSlow;
+        /// <summary>True while rooted: no movement, but attacking and casting still work.</summary>
+        public bool IsRooted => rootTimer > 0f;
+        /// <summary>Multiply movement speed by this (0 while stunned or rooted, 1 - slow otherwise).</summary>
+        public float MoveMultiplier => stunTimer > 0f || rootTimer > 0f ? 0f : 1f - CurrentSlow;
         private float stunTimer;
+        private float rootTimer;
         private float slowTimer;
         private float slowPct;
         private float slowEndPct;
         private float slowTotal;
+        private float slowDecay;
 
         /// <summary>Current slow fraction; a decaying slow eases from its start value to its end value.</summary>
         public float CurrentSlow => slowTimer > 0f
-            ? Mathf.Lerp(slowEndPct, slowPct, slowTotal > 0f ? slowTimer / slowTotal : 0f)
+            ? Mathf.Lerp(slowPct, slowEndPct, slowDecay > 0f ? (slowTotal - slowTimer) / slowDecay : 1f)
             : 0f;
 
         public void ApplyStun(float seconds)
@@ -187,11 +191,18 @@ namespace MobaTrainer.Gameplay
             stunTimer = Mathf.Max(stunTimer, seconds);
         }
 
+        public void ApplyRoot(float seconds)
+        {
+            if (!IsAlive || seconds <= 0f) return;
+            rootTimer = Mathf.Max(rootTimer, seconds);
+        }
+
         /// <summary>
         /// Strongest slow wins. <paramref name="endPct"/> (optional) makes it decay linearly from
-        /// <paramref name="pct"/> to that value over the duration.
+        /// <paramref name="pct"/> to that value over the duration, or over the first
+        /// <paramref name="decaySeconds"/> of it (it then stays at the end value).
         /// </summary>
-        public void ApplySlow(float pct, float seconds, float endPct = -1f)
+        public void ApplySlow(float pct, float seconds, float endPct = -1f, float decaySeconds = -1f)
         {
             if (!IsAlive || pct <= 0f || seconds <= 0f) return;
             pct = Mathf.Clamp01(pct);
@@ -199,6 +210,7 @@ namespace MobaTrainer.Gameplay
             slowPct = pct;
             slowEndPct = endPct >= 0f ? Mathf.Clamp01(endPct) : pct;
             slowTimer = slowTotal = seconds;
+            slowDecay = decaySeconds > 0f ? decaySeconds : seconds;
         }
 
         public bool IsMarked => markTimer > 0f;
@@ -224,6 +236,7 @@ namespace MobaTrainer.Gameplay
         {
             if (markTimer > 0f) markTimer -= Time.deltaTime;
             if (stunTimer > 0f) stunTimer -= Time.deltaTime;
+            if (rootTimer > 0f) rootTimer -= Time.deltaTime;
             if (slowTimer > 0f) slowTimer -= Time.deltaTime;
 
             if (shieldTimer > 0f)

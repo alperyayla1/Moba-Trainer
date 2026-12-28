@@ -258,7 +258,7 @@ namespace MobaTrainer.Gameplay
             CastIndicator ind = Abilities.indicator;
             if (ind == null) return;
             if (AttackMoveArmed && SettingsManager.Current.showRangeOnAttackMove)
-                ind.ShowAttackRange(Unit.Position, Attack.attackRange + Unit.radius);
+                ind.ShowAttackRange(Unit.Position, Attack.CurrentRange + Unit.radius);
             else
                 ind.HideAttackRange();
         }

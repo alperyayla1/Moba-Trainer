@@ -119,6 +119,21 @@ namespace MobaTrainer.Gameplay
                     else destination.gameObject.SetActive(false);
                     break;
                 }
+                case AbilityShape.ConeVolley:
+                    rangeRing.gameObject.SetActive(false);
+                    destination.gameObject.SetActive(false);
+                    shape.gameObject.SetActive(true);
+                    shape.Set(MeshFactory.Sector(ability.range, ability.coneAngle, 0.05f), casterPos, rot, Vector3.one, shapeColor, 0.03f);
+                    break;
+                case AbilityShape.Sentry:
+                {
+                    Vector3 spot = Arena.ClampStatic(casterPos + dirN * Mathf.Min(dist, ability.range), 0.5f);
+                    shape.gameObject.SetActive(true);
+                    shape.Set(unitDisc, spot, Quaternion.identity, new Vector3(0.5f, 1f, 0.5f), shapeColor, 0.03f);
+                    destination.gameObject.SetActive(true);
+                    destination.Set(unitRing, spot, Quaternion.identity, new Vector3(ArsenalData.SentryRange, 1f, ArsenalData.SentryRange), shapeColor, 0.035f);
+                    break;
+                }
                 case AbilityShape.Blink:
                 case AbilityShape.ShiftBolt:
                 case AbilityShape.Dash:

@@ -437,6 +437,8 @@ namespace MobaTrainer.EditorTools
             CharacterBuild hero = BuildCharacter(visual.transform, PlayerLook, false);
             CharacterBuild mage = BuildMageCharacter(visual.transform, false);
             mage.model.gameObject.SetActive(false);
+            ArmorerBuild armorer = BuildArmorer(visual.transform, parent);
+            armorer.body.model.gameObject.SetActive(false);
             CharacterBuild anime = BuildAnimeHero(visual.transform);      // null if the FBX is missing
             if (anime != null) anime.model.gameObject.SetActive(false);
 
@@ -471,7 +473,17 @@ namespace MobaTrainer.EditorTools
                 new PlayerAbilities.Slot { action = GameAction.AbilityW, ability = a.w },
                 new PlayerAbilities.Slot { action = GameAction.AbilityE, ability = a.e },
                 new PlayerAbilities.Slot { action = GameAction.Blink, ability = a.blink },
+                // Last on purpose: slot numbers 0-3 are used by sounds, items and scenarios. Empty unless the hero has an R.
+                new PlayerAbilities.Slot { action = GameAction.AbilityR, ability = null },
             };
+
+            var kit = go.AddComponent<ArsenalKit>();
+            kit.weaponSkills = a.weapons;
+            kit.salvo = a.salvo;
+            kit.mainModels = armorer.main;
+            kit.offModels = armorer.off;
+            kit.sentryModels = armorer.sentries;
+            kit.bodyAnimator = armorer.body.animator;
 
             var roster = go.AddComponent<HeroRoster>();
             CharacterBuild animeOrClassic = anime ?? hero;
@@ -487,6 +499,15 @@ namespace MobaTrainer.EditorTools
                 {
                     displayName = "Arcanist", model = mage.model.gameObject, flashRenderers = mage.flashRenderers, q = a.mageQ, w = a.mageW, e = a.mageE,
                     maxHealth = 575f, moveSpeed = 3.40f, attackRange = 5.25f, attacksPerSecond = 0.658f * 2f, windupFraction = 0.20f,
+                    attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
+                },
+                // Armorer: 600 HP, 325 MS, 550 range, 0.665 AS, 15.333% windup, 55 AD, same conversion. Q starts as the
+                // first weapon's skill; ArsenalKit keeps it on the held weapon.
+                new HeroRoster.Hero
+                {
+                    displayName = "Armorer", model = armorer.body.model.gameObject, flashRenderers = armorer.body.flashRenderers,
+                    q = a.weapons[0], w = a.swap, e = a.rack, r = a.salvo, arsenal = true,
+                    maxHealth = 600f, moveSpeed = 3.25f, attackRange = 5.5f, attacksPerSecond = ArsenalData.ReferenceAttackSpeed * 2f, windupFraction = 0.15333f,
                     attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
                 },
             };

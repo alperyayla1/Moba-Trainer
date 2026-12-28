@@ -428,3 +428,33 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 - Stats page per drill: runs, best, average of the last 10, key rate (accuracy / dodge rate / win rate), a chart of the last 20 scores with the best highlighted, the latest 6 runs, and total minutes trained.
 
 **Menu:** Practice / Drills / Stats / Settings / Quit.
+
+
+## 17. The Armorer (2026-12-28): five-weapon marksman
+
+Third hero (Settings > Combat > Champion). An original character: a travelling weaponsmith with an apron, goggles and a tool rack. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+
+**Rotation:** two weapons in hand, three on the rack, 50 charges each. An attack costs 1, Q costs 10 (or whatever is left). An empty weapon goes to the back of the rack; the next one takes its hand, its Q waits 1.5 s and W is blocked for 1 s. Each weapon keeps its own Q cooldown.
+
+| Weapon | Attack | Q |
+|---|---|---|
+| Longsight | +1 range | Long Shot: line, marks. The next attack on a marked enemy reaches 18, uses the off-hand, uses up all marks (+15 each) and costs no charge |
+| Leech | instant, heals, overheal becomes a shield; windup can't be cancelled | Barrage: 1.75 s, +25% speed, alternating weapons, off-hand first |
+| Anchor | slow 30% easing to 15% | Shackle: roots every slowed enemy 1 s, also with the shot still in the air |
+| Cinder | 110%, fan behind the target 81% | Fan Fire: cone, then an off-hand attack at everyone hit |
+| Halo | disc must come back first; catching it resets the attack | Sentry: copies the off-hand. Skills with Halo collect discs (up to 20, 5 s) that raise its damage |
+
+R, Grand Salvo: stops on the first enemy, blast, then the weapon held at the cast attacks everyone caught, with a bonus per weapon.
+
+**Cancel rules (only with this kit, `PlayerAttack.kit`):**
+- A move order cancels a windup, except in its last 1/30 s: then the shot fires and the order runs right after.
+- W interrupts nothing. A swap during a windup keeps the old weapon's shot; a swap during Fan Fire changes the volley.
+- A skill pressed in a windup that can't be cancelled any more is cast right after the shot. Barrage (no cast time) cuts it off.
+- Fan Fire and Grand Salvo leave from where the cast started, Long Shot from where you are at the end (Blink during the cast).
+- W pressed in the last 0.5 s of its cooldown is queued.
+
+**Tuning:** `ArsenalData.cs` and `BuildArmorerSkills()`. Level 3 values, damage converted like the other heroes, cooldowns x0.4 (R 20 s) except the swap. The drills' 2x attack speed counts as +100% bonus attack speed (8 Barrage shots, faster disc return and Sentry).
+
+**Our own calls (no reference number):** fan length and angle behind a Cinder hit, marked-shot speed, Extreme Survivor ratios. Not in: sentry health (nothing here attacks sentries), critical hits, mana.
+
+**Code:** `ArsenalKit` (rules), `ArsenalData` (numbers, names, combos), `ArsenalHud`, `MobaTrainerSetup.Armorer.cs` (model, skills). R is the last ability slot on purpose: slots 0-3 are used by index elsewhere.

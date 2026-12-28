@@ -19,6 +19,10 @@ namespace MobaTrainer.Gameplay
             public GameObject model;
             public Renderer[] flashRenderers;
             public AbilityDefinition q, w, e;
+            [Tooltip("Optional R (empty = the hero has none and the slot is hidden).")]
+            public AbilityDefinition r;
+            [Tooltip("Uses the five-weapon ArsenalKit (Armorer).")]
+            public bool arsenal;
 
             [Header("Base stats (game scale: 1 unit = 100 MOBA units)")]
             public float maxHealth = 600f;
@@ -101,9 +105,13 @@ namespace MobaTrainer.Gameplay
             if (abilities.slots.Length > 0 && h.q != null) abilities.slots[0].ability = h.q;
             if (abilities.slots.Length > 1 && h.w != null) abilities.slots[1].ability = h.w;
             if (abilities.slots.Length > 2 && h.e != null) abilities.slots[2].ability = h.e;
+            foreach (PlayerAbilities.Slot s in abilities.slots)
+                if (s.action == Input.GameAction.AbilityR) { s.ability = h.r; s.cooldown = 0f; }
             abilities.CancelAiming();
             if (unit != null && h.flashRenderers != null && h.flashRenderers.Length > 0) unit.SetFlashRenderers(h.flashRenderers);
             ApplyStats(h);
+            var kit = GetComponent<ArsenalKit>();
+            if (kit != null) kit.SetActive(h.arsenal);   // after the slots: the kit puts the held weapon's skill on Q
 
             bool changed = Current != index;
             Current = index;

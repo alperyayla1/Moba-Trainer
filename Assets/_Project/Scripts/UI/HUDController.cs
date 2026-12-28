@@ -42,6 +42,7 @@ namespace MobaTrainer.UI
         private class SlotView
         {
             public GameAction action;
+            public GameObject root;
             public bool summoner;
             public Image frame;
             public Image cooldown;
@@ -130,7 +131,8 @@ namespace MobaTrainer.UI
                 PlayerAbilities.Slot slot = abilities.slots[i];
                 var v = new SlotView { action = slot.action, summoner = slot.action == GameAction.Blink };
                 views[i] = v;
-                if (slot.ability == null) continue; // empty slots are not shown
+                // Empty slots are not shown. R is built anyway and hidden: only some heroes have one.
+                if (slot.ability == null && slot.action != GameAction.AbilityR) continue;
 
                 if (v.summoner)
                 {
@@ -140,6 +142,13 @@ namespace MobaTrainer.UI
 
                 RectTransform root = UIFactory.Rect("Slot_" + slot.action, abilityBar);
                 UIFactory.Layout(root, slotSize, slotSize);
+                v.root = root.gameObject;
+                if (slot.action == GameAction.AbilityR)
+                {
+                    foreach (SlotView e in views)      // shown right after E, before the gap and Blink
+                        if (e != null && e.root != null && e.action == GameAction.AbilityE) root.SetSiblingIndex(e.root.transform.GetSiblingIndex() + 1);
+                    v.root.SetActive(slot.ability != null);
+                }
 
                 Image bg = UIFactory.Rounded(theme, root, "Background", v.summoner ? Palette.AccentSoft : Palette.Surface, theme.radiusButton);
                 UIFactory.Stretch(bg.rectTransform);
@@ -164,6 +173,7 @@ namespace MobaTrainer.UI
                 Localization.Localizer.Exclude(v.seconds);
                 Localization.Localizer.Exclude(v.key);
             }
+            ArsenalHud.Create(theme, transform, abilities.GetComponent<ArsenalKit>());
         }
 
         private static Color IdleFrame(SlotView v) => v.summoner ? Palette.Accent.WithAlpha(0.45f) : Palette.Border;
@@ -224,6 +234,9 @@ namespace MobaTrainer.UI
             {
                 SlotView v = views[i];
                 if (v.key == null) continue;
+                bool used = abilities.slots[i].ability != null;
+                if (v.root.activeSelf != used) v.root.SetActive(used);
+                if (!used) continue;
                 float frac = abilities.CooldownFraction(i);
                 v.cooldown.fillAmount = frac;
                 int tenths = frac > 0f ? Mathf.CeilToInt(abilities.CooldownRemaining(i) * 10f) : 0;

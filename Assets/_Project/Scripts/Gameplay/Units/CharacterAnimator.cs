@@ -25,6 +25,9 @@ namespace MobaTrainer.Gameplay
         public float strideLength = 2.1f;
         public float runSpeedForFullCycle = 2.2f;
 
+        /// <summary>0..1: keeps the weapon arm raised outside a normal windup (Armorer barrage and volley).</summary>
+        [System.NonSerialized] public float extraAim;
+
         private Unit unit;
         private PlayerAttack attack;
         private PlayerAbilities abilities;
@@ -68,6 +71,7 @@ namespace MobaTrainer.Gameplay
 
         private void OnAbilityCast(int slot, AbilityDefinition ability, Vector3 point)
         {
+            if (ability.shape == AbilityShape.WeaponSwap || ability.shape == AbilityShape.Barrage) return;
             if (ability.castTime <= 0f) squash = 1f; // blink pops
         }
 
@@ -96,7 +100,7 @@ namespace MobaTrainer.Gameplay
             if (wasWindup && !windup) recoil = 1f;
             wasWindup = windup;
             float attackTarget = windup ? Mathf.Lerp(0.6f, 1f, attack.WindupProgress) : 0f;
-            attackWeight = Mathf.MoveTowards(attackWeight, Mathf.Max(attackTarget, recoil), dt * 9f);
+            attackWeight = Mathf.MoveTowards(attackWeight, Mathf.Max(attackTarget, recoil, extraAim), dt * 9f);
             recoil = Mathf.MoveTowards(recoil, 0f, dt * 5.5f);
 
             if (!brainChecked) { brain = GetComponentInParent<EnemyBrain>(); brainChecked = true; }   // added at runtime by drills

@@ -64,7 +64,7 @@ namespace MobaTrainer.Gameplay
 
             if (behaviour == Behaviour.Strafe && strafeDistance > 0f)
             {
-                phase += Time.deltaTime * strafeSpeed / strafeDistance;
+                phase += Time.deltaTime * strafeSpeed * MoveMultiplier / strafeDistance;   // slows, roots and stuns show here too
                 transform.position = Arena.ClampStatic(home + strafeAxis * (Mathf.Sin(phase) * strafeDistance), radius);
             }
         }

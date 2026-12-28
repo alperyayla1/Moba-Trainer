@@ -23,6 +23,8 @@ namespace MobaTrainer.Gameplay
         public bool IsDashing => dashRemaining > 0f;
         /// <summary>True during an ability cast time: the unit stands still, but move orders are kept and resume afterwards.</summary>
         public bool Paused { get; set; }
+        /// <summary>True while an attack windup that can no longer be cancelled finishes: move orders are kept and start right after.</summary>
+        public bool Held { get; set; }
         /// <summary>Temporary move speed multiplier (e.g. slowed while charging an ability). 1 = normal.</summary>
         public float SpeedMultiplier { get; set; } = 1f;
         public float DistanceTravelled { get; private set; }
@@ -46,6 +48,7 @@ namespace MobaTrainer.Gameplay
             transform.position = position;
             HasDestination = false;
             Paused = false;
+            Held = false;
             SpeedMultiplier = 1f;
             dashRemaining = 0f;
             DistanceTravelled = 0f;
@@ -114,7 +117,7 @@ namespace MobaTrainer.Gameplay
                 transform.position = next;
                 if ((next - pos).sqrMagnitude < step * step * 0.25f) dashRemaining = 0f; // hit the wall
             }
-            else if (HasDestination && !Paused)
+            else if (HasDestination && !Paused && !Held)
             {
                 float step = moveSpeed * SpeedMultiplier * dt;
                 Vector3 cur = pos;

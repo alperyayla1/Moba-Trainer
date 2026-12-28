@@ -106,6 +106,18 @@ namespace MobaTrainer.Gameplay
         {
             Subscribe();
             sessionTime += Time.deltaTime;
+            EquipKeys();
+        }
+
+        /// <summary>Armorer only: item keys 1-5 put that weapon in the main hand, so any pair can be practised.
+        /// (Pressing 2 then 1 = weapon 1 in the main hand, 2 in the off-hand.)</summary>
+        private void EquipKeys()
+        {
+            ArsenalKit kit = player != null ? player.Abilities.kit : null;
+            var input = MobaTrainer.Input.InputManager.Instance;
+            if (kit == null || input == null || !player.InputEnabled || input.SuppressShortcuts) return;
+            for (int i = 0; i < ArsenalData.Count; i++)
+                if (input.Pressed(MobaTrainer.Input.GameAction.Item1 + i)) kit.EquipForPractice((ArsenalWeapon)i);
         }
 
         /// <summary>Fills <paramref name="sb"/> with live stats (call a few times per second, not every frame).</summary>

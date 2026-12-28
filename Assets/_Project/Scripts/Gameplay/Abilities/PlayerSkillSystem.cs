@@ -145,7 +145,9 @@ namespace MobaTrainer.Gameplay
             Vector3 start = origin + Vector3.up * projectileHeight;
             Transform v = projectilePool.Get();
             bool wave = ability.marksTarget;
-            Style(v, start, wave ? 0.85f : 0.5f, wave ? waveCore : boltCore, wave ? waveTrail : boltTrail, wave ? ability.size * 0.75f : ability.size * 0.55f);
+            Color tint = ability.projectileColor;
+            if (tint.a > 0f) Style(v, start, 0.55f, tint * 1.4f, new Color(tint.r * tint.r, tint.g * tint.g, tint.b * tint.b, 0.45f), ability.size * 0.55f);
+            else Style(v, start, wave ? 0.85f : 0.5f, wave ? waveCore : boltCore, wave ? waveTrail : boltTrail, wave ? ability.size * 0.75f : ability.size * 0.55f);
             projectiles[projectileCount++] = new Projectile
             {
                 kind = Kind.Linear, visual = v, position = start, direction = direction, speed = ability.speed,
@@ -242,6 +244,11 @@ namespace MobaTrainer.Gameplay
             markVisuals.Clear();
             stunVisuals.Clear();
         }
+
+        // Hits that ArsenalKit resolves itself, reported through the same events as everything else.
+        public void NotifyAttackLanded(Unit target, float dealt) => AttackLanded?.Invoke(target, dealt);
+        public void NotifyAbilityHit(AbilityDefinition ability, Unit target, float baseDamage) => AbilityHit?.Invoke(ability, target, baseDamage);
+        public void NotifyResolved(AbilityDefinition ability, Unit hitOrNull) => SkillshotResolved?.Invoke(ability, hitOrNull);
 
         // ------------------------------------------------------------------ simulation
 
@@ -369,7 +376,7 @@ namespace MobaTrainer.Gameplay
 
         // ------------------------------------------------------------------ visuals
 
-        private void Style(Transform v, Vector3 position, float coreScale, Color core, Color trailColor, float trailWidth)
+        public void Style(Transform v, Vector3 position, float coreScale, Color core, Color trailColor, float trailWidth)
         {
             v.position = position;
             v.localScale = new Vector3(coreScale, coreScale, coreScale * 1.7f); // stretched along flight

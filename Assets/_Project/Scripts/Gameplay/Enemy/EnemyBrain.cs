@@ -144,7 +144,10 @@ namespace MobaTrainer.Gameplay
                 return;
             }
 
-            if (dodgeChance > 0f && castLock <= 0f && lungeLeft <= 0f && TickDodge(dt)) return;
+            // Rooted: can still cast and hit, but no lunge or sidestep (walking is already 0 through Speed).
+            if (self.IsRooted) lungeLeft = lungeWind = dodgeBurst = 0f;
+
+            if (!self.IsRooted && dodgeChance > 0f && castLock <= 0f && lungeLeft <= 0f && TickDodge(dt)) return;
 
             if (castLock > 0f)
             {
@@ -268,7 +271,7 @@ namespace MobaTrainer.Gameplay
                 }
                 return;
             }
-            if (lunge && lungeTimer <= 0f && dist > contact && dist <= lungeRange && Clear(pos, tp))
+            if (lunge && !self.IsRooted && lungeTimer <= 0f && dist > contact && dist <= lungeRange && Clear(pos, tp))
             {
                 lungeTimer = lungeCooldown;
                 lungeDir = to / dist;

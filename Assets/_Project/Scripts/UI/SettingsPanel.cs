@@ -40,7 +40,7 @@ namespace MobaTrainer.UI
         private static readonly string[] WindowLabels = { "Borderless", "Fullscreen", "Windowed" };
         private static readonly string[] CastModeLabels = { "Normal", "Quick", "Quick + Indicator" };
         private static readonly string[] BlinkKeyLabels = { "D", "F" };
-        private static readonly string[] HeroLabels = { "Wayfarer - anime", "Wayfarer - classic", "Arcanist (mage)" };
+        private static readonly string[] HeroLabels = { "Wayfarer - anime", "Wayfarer - classic", "Arcanist (mage)", "Armorer (five weapons)" };
         private static readonly string[] CursorLabels = { "Gauntlet", "Arrow" };
         private static readonly string[] CursorModeLabels = { "System", "Raw" };
         private static readonly string[] LockLabels = { "Free", "Locked" };
@@ -221,7 +221,7 @@ namespace MobaTrainer.UI
 
             UIFactory.Header(theme, content, "Cast mode");
             UIFactory.SwitchRow(theme, content, "Cast the pressed spell upon pressing another spell", D.queueAbilities, on => S.Modify(d => d.queueAbilities = on));
-            GameAction[] castKeys = { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.Blink };
+            GameAction[] castKeys = { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.AbilityR, GameAction.Blink };
             foreach (GameAction ga in castKeys)
             {
                 int slot = GameActionInfo.CastSlot(ga);
@@ -244,7 +244,7 @@ namespace MobaTrainer.UI
             for (int i = 0; i < GameActionInfo.Count; i++)
             {
                 var ga = (GameAction)i;
-                if (ga == GameAction.AbilityR || ga == GameAction.Utility) continue; // not part of the current kit
+                if (ga == GameAction.Utility) continue; // not part of the current kit
                 RectTransform row = UIFactory.Row(theme, content, GameActionInfo.DisplayName(ga), out _, 200f);
                 Button b = UIFactory.Button(theme, row, "Bind", input.BindingDisplay(ga), ButtonStyle.Secondary, new Vector2(200f, 40f), theme.sizeSmall);
                 UIFactory.Place((RectTransform)b.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(200f, 40f));
