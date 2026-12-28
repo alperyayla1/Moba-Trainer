@@ -266,7 +266,7 @@ namespace MobaTrainer.Gameplay
             CastCount++;
             motor.Face(origin + dirN);
             AbilityCast?.Invoke(slotIndex, a, origin + dirN * length);
-            PlayerSkillSystem.Instance?.CastBeam(self, a, origin, dirN, length, Palette.Accent);
+            PlayerSkillSystem.Instance?.CastBeam(self, a, origin, dirN, length, Palette.SpellArcane);
 
             // Release lockout: the caster stands still until the beam lands (no move, attack, cast, Blink).
             if (a.releaseLock > 0f)
@@ -425,7 +425,7 @@ namespace MobaTrainer.Gameplay
                     break;
                 case AbilityShape.CircleSkillshot:
                     motor.Face(origin + dirN);
-                    PlayerSkillSystem.Instance?.CastCircle(self, a, Arena.ClampStatic(origin + dirN * Mathf.Min(dist, a.range)), Palette.Accent);
+                    PlayerSkillSystem.Instance?.CastCircle(self, a, Arena.ClampStatic(origin + dirN * Mathf.Min(dist, a.range)), Palette.SpellArcane);
                     break;
                 case AbilityShape.Dash:
                     motor.Dash(dirN, a.range, a.speed);
@@ -434,13 +434,13 @@ namespace MobaTrainer.Gameplay
                 case AbilityShape.ShiftBolt:
                 {
                     Vector3 dest = origin + dirN * Mathf.Min(dist, a.range);
-                    FxSystem.Instance?.Flash(origin, 1.0f, Palette.Accent, 0.35f);
+                    FxSystem.Instance?.Blink(origin, 1.0f, Palette.SpellGold);
                     motor.Blink(dest);
                     // Like the classic MOBA rule: after a blink you stand still (the old move / attack
                     // order is dropped), you don't keep walking to where you clicked before.
                     motor.Stop();
                     attack.ClearOrders();
-                    FxSystem.Instance?.Flash(self.Position, 1.2f, Palette.AccentHover, 0.4f);
+                    FxSystem.Instance?.Blink(self.Position, 1.3f, Palette.SpellGold);
                     if (a.shape == AbilityShape.ShiftBolt)
                     {
                         Unit target = MarkedOrNearest(a.boltRange);

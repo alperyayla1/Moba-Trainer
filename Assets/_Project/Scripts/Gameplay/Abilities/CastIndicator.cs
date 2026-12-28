@@ -17,7 +17,9 @@ namespace MobaTrainer.Gameplay
 
         [Header("Colours")]
         public Color rangeColor = new Color(1f, 1f, 1f, 0.28f);
-        public Color shapeColor = Palette.Accent.WithAlpha(0.42f);
+        public Color shapeColor = Palette.SpellAzure.WithAlpha(0.26f);
+        [Tooltip("Crisp-edged material for the aim shapes.")]
+        public Material shapeMaterial;
         public Color attackRangeColor = Palette.Danger.WithAlpha(0.55f);
 
         private Mesh unitRing;
@@ -31,6 +33,7 @@ namespace MobaTrainer.Gameplay
         {
             unitRing = MeshFactory.Ring(1f, 0.035f, 0.02f, 128);
             unitDisc = MeshFactory.Disc(1f, 0.6f, 1f, 0.03f, 64);
+            if (shape != null && shapeMaterial != null) shape.SetMaterial(shapeMaterial);
             destRing = MeshFactory.Ring(0.5f, 0.07f, 0.03f, 48);
             HideAbility();
             HideAttackRange();

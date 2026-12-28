@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: HealthBar
-  m_Shader: {fileID: 4800000, guid: 8ffb5228bc222834185c2850be123ec8, type: 3}
+  m_Shader: {fileID: 4800000, guid: 8a7f56f037e2653489b00721ba790993, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,6 +25,7 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _Units: 0
     - _ZTest: 8
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}

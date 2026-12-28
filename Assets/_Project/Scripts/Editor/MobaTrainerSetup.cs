@@ -16,7 +16,7 @@ namespace MobaTrainer.EditorTools
     /// <summary>
     /// One-click project setup: import settings, generated textures, materials, theme, ability data,
     /// prefabs and the Main scene. Safe to re-run (it rebuilds generated assets and the scene).
-    /// Menu: Tools ▸ MOBA Trainer ▸ Build Main Scene
+    /// Menu: Tools â–¸ MOBA Trainer â–¸ Build Main Scene
     /// </summary>
     public static partial class MobaTrainerSetup
     {
@@ -34,7 +34,7 @@ namespace MobaTrainer.EditorTools
 
         internal class Materials
         {
-            public Material floor, playerBody, playerAccent, dummyBody, transparent, healthBar, telegraph, projectile, particle;
+            public Material floor, playerBody, playerAccent, dummyBody, transparent, healthBar, telegraph, projectile, particle, spell;
         }
 
         internal class Abilities
@@ -51,7 +51,7 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <summary>Bump whenever the builder output changes; the editor rebuilds the scene automatically.</summary>
-        public const int SceneVersion = 51;
+        public const int SceneVersion = 56;
 
         /// <summary>
         /// Starfall Circuit (experimental roguelike mode, Scripts/RiftSurvivor) is switched off for now:
@@ -472,7 +472,7 @@ namespace MobaTrainer.EditorTools
             AssetDatabase.AddObjectToAsset(fa.atlasTexture, fa);
             fa.material.name = file + " Material";
             AssetDatabase.AddObjectToAsset(fa.material, fa);
-            fa.TryAddCharacters(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×‹›–…", out _);
+            fa.TryAddCharacters(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~Â·Ã—â€¹â€ºâ€“â€¦", out _);
             EditorUtility.SetDirty(fa);
             AssetDatabase.SaveAssets();
             return fa;
@@ -518,21 +518,14 @@ namespace MobaTrainer.EditorTools
                 playerAccent = MakeMaterial("PlayerAccent", unlit),
                 dummyBody = MakeMaterial("DummyBody", lit),
                 transparent = MakeMaterial("GroundIndicator", transparent),
-                healthBar = MakeMaterial("HealthBar", transparent),
+                healthBar = MakeMaterial("HealthBar", FindShader("MobaTrainer/HealthBar")),
                 telegraph = MakeMaterial("Telegraph", telegraph),
+                spell = MakeMaterial("SpellFx", FindShader("MobaTrainer/SpellFx")),
                 projectile = MakeMaterial("PlayerProjectile", unlit),
                 particle = MakeMaterial("ParticleGlow", FindShader("MobaTrainer/ParticleGlow")),
             };
 
-            m.floor.SetFloat("_Radius", ArenaRadius);
-            m.floor.SetFloat("_TileSize", 1.15f);
-            m.floor.SetFloat("_MossAmount", 0.5f);
-            m.floor.SetColor("_StoneA", new Color(0.60f, 0.63f, 0.62f, 1f));
-            m.floor.SetColor("_StoneB", new Color(0.50f, 0.54f, 0.54f, 1f));
-            m.floor.SetColor("_Grout", new Color(0.28f, 0.31f, 0.28f, 1f));
-            m.floor.SetColor("_Moss", new Color(0.36f, 0.50f, 0.22f, 1f));
-            m.floor.SetColor("_Dirt", new Color(0.38f, 0.33f, 0.24f, 1f));
-            m.floor.SetColor("_Outer", Palette.Hex(0x121715));
+            // The floor's textures and colours are set when the map is built (BakeGround).
 
             m.playerBody.SetColor("_BaseColor", Palette.Player);
             m.playerBody.SetFloat("_Smoothness", 0.45f);
@@ -554,10 +547,11 @@ namespace MobaTrainer.EditorTools
 
             m.projectile.SetColor("_BaseColor", new Color(2.2f, 2.0f, 1.4f)); // HDR white-gold, blooms
 
+            m.spell.SetFloat("_Intensity", 1.6f);
             m.particle.SetColor("_Color", Color.white);
             m.particle.SetFloat("_Softness", 1.8f);
 
-            foreach (Material mat in new[] { m.floor, m.playerBody, m.playerAccent, m.dummyBody, m.transparent, m.healthBar, m.telegraph, m.projectile, m.particle })
+            foreach (Material mat in new[] { m.floor, m.playerBody, m.playerAccent, m.dummyBody, m.transparent, m.healthBar, m.telegraph, m.projectile, m.particle, m.spell })
             {
                 EditorUtility.SetDirty(mat);
             }

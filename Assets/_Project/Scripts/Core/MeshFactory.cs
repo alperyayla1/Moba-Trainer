@@ -13,6 +13,30 @@ namespace MobaTrainer.Core
     {
         private static readonly Dictionary<string, Mesh> Cache = new Dictionary<string, Mesh>();
 
+        private static readonly Dictionary<Mesh, Vector2> RectSizes = new Dictionary<Mesh, Vector2>();
+
+        /// <summary>(width, length) of a <see cref="Rect"/> mesh, zero for every other shape.</summary>
+        public static Vector2 RectSize(Mesh mesh) => mesh != null && RectSizes.TryGetValue(mesh, out Vector2 s) ? s : Vector2.zero;
+
+        /// <summary>Flat 1x1 quad on XZ, centred, uv 0..1 (uv.y along +Z). Carries the SpellFx pictures.</summary>
+        public static Mesh Quad() => UnitQuad("quad", new Vector3(-0.5f, 0f, -0.5f), Vector3.right, Vector3.forward);
+
+        /// <summary>1x1 quad standing on the ground, facing Z.</summary>
+        public static Mesh UprightQuad() => UnitQuad("quad_upright", new Vector3(-0.5f, 0f, 0f), Vector3.right, Vector3.up);
+
+        private static Mesh UnitQuad(string key, Vector3 corner, Vector3 right, Vector3 up)
+        {
+            if (Cache.TryGetValue(key, out Mesh cached) && cached != null) return cached;
+            Begin();
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i & 1, y = i >> 1;
+                V.Add(corner + right * x + up * y); C.Add(Color.white); U.Add(new Vector2(x, y));
+            }
+            T.AddRange(new[] { 0, 2, 3, 0, 3, 1 });
+            return Cache[key] = End(key);
+        }
+
         private static readonly List<Vector3> V = new List<Vector3>(1024);
         private static readonly List<Color> C = new List<Color>(1024);
         private static readonly List<Vector2> U = new List<Vector2>(1024);
@@ -130,7 +154,9 @@ namespace MobaTrainer.Core
                     T.Add(a); T.Add(d); T.Add(b);
                 }
             }
-            return Cache[key] = End(key);
+            Mesh rect = Cache[key] = End(key);
+            RectSizes[rect] = new Vector2(width, length);
+            return rect;
         }
 
         /// <summary>

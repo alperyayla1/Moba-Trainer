@@ -19,19 +19,17 @@ namespace MobaTrainer.Gameplay
         public GroundMarker markerPrefab;
         public Material transparentMaterial;
         public Material telegraphMaterial;
+        [Tooltip("MobaTrainer/SpellFx")]
+        public Material spellMaterial;
         public int projectileCapacity = 64;
         public int circleCapacity = 16;
 
         [Header("Look")]
         public float projectileHeight = 1.35f;
-        [ColorUsage(false, true)] public Color boltCore = new Color(2.4f, 2.1f, 1.4f);
-        public Color boltTrail = new Color(1f, 0.86f, 0.45f, 0.9f);
-        [ColorUsage(false, true)] public Color waveCore = new Color(2.6f, 1.8f, 0.6f);
-        public Color waveTrail = new Color(1f, 0.72f, 0.25f, 0.9f);
-        [ColorUsage(false, true)] public Color attackCore = new Color(1.8f, 1.7f, 1.4f);
-        public Color attackTrail = new Color(1f, 0.95f, 0.8f, 0.6f);
+        public Color shotColor = Palette.SpellAzure;                       // plain skillshot
+        public Color attackColor = new Color(1f, 0.90f, 0.62f, 0.85f);     // auto-attacks stay modest
+        public Color arcaneColor = Palette.SpellArcane;                    // Arcanist
         public Color markColor = new Color(1f, 0.78f, 0.3f, 0.95f);
-        public Color hitColor = new Color(1f, 0.85f, 0.45f, 0.9f);
         public Color stunColor = new Color(0.55f, 0.85f, 1f, 0.9f);
 
         /// <summary>Raised when a skillshot resolves: (ability, hitUnit or null).</summary>
@@ -104,8 +102,7 @@ namespace MobaTrainer.Gameplay
         private int circleCount;
         private Mesh unitDisc;
         private Mesh unitRing;
-        private MaterialPropertyBlock mpb;
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private Mesh quad;
 
         private void Awake()
         {
@@ -116,7 +113,7 @@ namespace MobaTrainer.Gameplay
             circles = new Circle[circleCapacity];
             unitDisc = MeshFactory.Disc(1f, 1f, 1f, 0.03f, 64);
             unitRing = MeshFactory.Ring(1f, 0.06f, 0.03f, 64);
-            mpb = new MaterialPropertyBlock();
+            quad = MeshFactory.Quad();
         }
 
         // ------------------------------------------------------------------ spawning
@@ -127,8 +124,9 @@ namespace MobaTrainer.Gameplay
             if (target == null || projectileCount >= projectiles.Length) return;
             Vector3 start = owner.Position + Vector3.up * projectileHeight;
             Transform v = projectilePool.Get();
-            if (ability != null) Style(v, start, 0.45f, boltCore, boltTrail, 0.45f);
-            else Style(v, start, 0.26f, attackCore, attackTrail, 0.22f);
+            Vector3 heading = target.Position - owner.Position;
+            if (ability != null) Style(v, start, heading, SpellLook.Comet, 0.42f, 1.7f, Tint(ability), 45f);
+            else Style(v, start, heading, SpellLook.Comet, 0.24f, 0.9f, attackColor, 0f);
             projectiles[projectileCount++] = new Projectile
             {
                 kind = Kind.Homing, visual = v, position = start, speed = speed, damage = damage, target = target, owner = owner, radius = 0.1f,
@@ -144,8 +142,9 @@ namespace MobaTrainer.Gameplay
             direction.Normalize();
             Vector3 start = origin + Vector3.up * projectileHeight;
             Transform v = projectilePool.Get();
-            bool wave = ability.marksTarget;
-            Style(v, start, wave ? 0.85f : 0.5f, wave ? waveCore : boltCore, wave ? waveTrail : boltTrail, wave ? ability.size * 0.75f : ability.size * 0.55f);
+            // The marking shot and the stun are orbs, the plain skillshot is a comet.
+            bool orb = ability.marksTarget || ability.stunMax > 0f;
+            Style(v, start, direction, orb ? SpellLook.Orb : SpellLook.Comet, ability.size, orb ? 1.8f : 3.2f, Tint(ability), 60f);
             projectiles[projectileCount++] = new Projectile
             {
                 kind = Kind.Linear, visual = v, position = start, direction = direction, speed = ability.speed,
@@ -158,11 +157,12 @@ namespace MobaTrainer.Gameplay
             if (circleCount >= circles.Length) return;
             GroundMarker fill = markerPool.Get();
             fill.SetMaterial(telegraphMaterial != null ? telegraphMaterial : transparentMaterial);
-            fill.Set(unitDisc, center, Quaternion.identity, new Vector3(ability.size, 1f, ability.size), color.WithAlpha(0.35f), 0.025f);
+            fill.Set(unitDisc, center, Quaternion.identity, new Vector3(ability.size, 1f, ability.size), color.WithAlpha(0.26f), 0.025f);
             fill.SetFill(0f);
             GroundMarker ring = markerPool.Get();
-            ring.SetMaterial(transparentMaterial);
-            ring.Set(unitRing, center, Quaternion.identity, new Vector3(ability.size, 1f, ability.size), color.WithAlpha(0.9f), 0.03f);
+            ring.SetMaterial(spellMaterial);
+            ring.Set(quad, center, Quaternion.identity, new Vector3(ability.size, 1f, ability.size) * (2f / 0.9f), color.WithAlpha(0.9f), 0.03f);
+            ring.SetMode((float)SpellLook.Rune);
             GroundMarker inner = null;
             if (ability.centerRadius > 0f)
             {
@@ -194,7 +194,7 @@ namespace MobaTrainer.Gameplay
             Mesh line = MeshFactory.Rect(length, 0.08f, 0.03f);
             GroundMarker fill = markerPool.Get();
             fill.SetMaterial(telegraphMaterial != null ? telegraphMaterial : transparentMaterial);
-            fill.Set(body, origin, rot, Vector3.one, color.WithAlpha(0.4f), 0.026f);
+            fill.Set(body, origin, rot, Vector3.one, color.WithAlpha(0.30f), 0.026f);
             fill.SetFill(0f);
             GroundMarker edge = markerPool.Get();
             edge.SetMaterial(transparentMaterial);
@@ -328,7 +328,7 @@ namespace MobaTrainer.Gameplay
             if (ability.marksTarget)
             {
                 hit.ApplyMark(ability.markDuration, ability.damage);
-                if (fx != null) fx.Flash(hit.Position, hit.radius + 0.5f, markColor, 0.35f);
+                if (fx != null) fx.Impact(hit.Position, hit.radius + 0.35f, Tint(ability));
             }
             else
             {
@@ -336,7 +336,7 @@ namespace MobaTrainer.Gameplay
                 if (ability.detonatesMark) damage += Detonate(hit);
                 hit.TakeDamage(damage, owner);
                 baseDealt = ability.damage * damageMult;
-                if (fx != null) fx.Flash(hit.Position, hit.radius + 0.4f, hitColor, 0.3f);
+                if (fx != null) fx.Impact(hit.Position, hit.radius + 0.15f, Tint(ability));
             }
 
             // Crowd control: slow (circles pass the centre/outer value), stun that grows with distance.
@@ -363,33 +363,24 @@ namespace MobaTrainer.Gameplay
             float burst = target.ConsumeMark();
             if (burst <= 0f) return 0f;
             FxSystem.Instance?.Burst(target.Position, target.radius + 1.1f, markColor, 0.4f);
+            FxSystem.Instance?.Pillar(target.Position, target.radius + 0.3f, 3.4f, markColor, 0.4f);
             MarkDetonated?.Invoke(target, burst);
             return burst;
         }
 
         // ------------------------------------------------------------------ visuals
 
-        private void Style(Transform v, Vector3 position, float coreScale, Color core, Color trailColor, float trailWidth)
+        /// <summary>Gold for marks and bolts, violet for the Arcanist, azure for the plain skillshot.</summary>
+        private Color Tint(AbilityDefinition a)
         {
-            v.position = position;
-            v.localScale = new Vector3(coreScale, coreScale, coreScale * 1.7f); // stretched along flight
-            var r = v.GetComponent<MeshRenderer>();
-            if (r != null)
-            {
-                r.GetPropertyBlock(mpb);
-                mpb.SetColor(BaseColorId, core);
-                r.SetPropertyBlock(mpb);
-            }
-            var trail = v.GetComponentInChildren<TrailRenderer>();
-            if (trail != null)
-            {
-                trail.Clear();
-                trail.time = 0.16f;
-                trail.widthMultiplier = trailWidth / Mathf.Max(0.01f, coreScale);
-                trail.startColor = trailColor;
-                trail.endColor = trailColor * new Color(1f, 1f, 1f, 0f);
-                trail.emitting = true;
-            }
+            if (a == null) return attackColor;
+            if (a.marksTarget || a.shape == AbilityShape.ShiftBolt) return Palette.SpellGold;
+            return a.shape == AbilityShape.LinearSkillshot && a.stunMax <= 0f ? shotColor : arcaneColor;
+        }
+
+        private static void Style(Transform v, Vector3 position, Vector3 direction, SpellLook look, float hitWidth, float tail, Color color, float sparks)
+        {
+            v.GetComponent<SpellVisual>().Show(look, position, direction, hitWidth, tail, color, sparks);
         }
 
         private readonly Dictionary<Unit, GroundMarker> markVisuals = new Dictionary<Unit, GroundMarker>();
@@ -409,13 +400,15 @@ namespace MobaTrainer.Gameplay
                     if (m == null)
                     {
                         m = markerPool.Get();
-                        m.SetMaterial(transparentMaterial);
+                        m.SetMaterial(spellMaterial);
+                        m.SetMode((float)SpellLook.Rune);
                         markVisuals[u] = m;
                     }
                     float pulse = 1f + Mathf.Sin(Time.time * 9f) * 0.06f;
-                    float r = (u.radius + 0.3f) * pulse;
+                    float r = (u.radius + 0.4f) * pulse;
                     float fade = Mathf.Clamp01(u.MarkRemaining / 0.6f);
-                    m.Set(unitRing, u.Position, Quaternion.identity, new Vector3(r, 1f, r), markColor.WithAlpha(markColor.a * fade), 0.04f);
+                    r *= 2f / 0.9f;
+                    m.Set(quad, u.Position, Quaternion.identity, new Vector3(r, 1f, r), markColor.WithAlpha(markColor.a * fade), 0.04f);
                 }
                 else if (m != null)
                 {
@@ -529,7 +522,8 @@ namespace MobaTrainer.Gameplay
                 }
                 if (FxSystem.Instance != null)
                 {
-                    FxSystem.Instance.Burst(c.center, c.radius, hitColor, 0.25f);
+                    FxSystem.Instance.Burst(c.center, c.radius, Tint(c.ability), 0.3f);
+                    FxSystem.Instance.Pillar(c.center, c.radius * 0.55f, 4.2f, Tint(c.ability), 0.45f);
                     if (c.ability != null && c.ability.centerRadius > 0f) FxSystem.Instance.Burst(c.center, c.ability.centerRadius + 0.3f, stunColor, 0.3f);
                 }
                 SkillshotResolved?.Invoke(c.ability, hit);
@@ -565,9 +559,8 @@ namespace MobaTrainer.Gameplay
                 FxSystem fx = FxSystem.Instance;
                 if (fx != null)
                 {
-                    int bursts = Mathf.Max(2, Mathf.CeilToInt(b.length / 1.5f));
-                    for (int k = 0; k <= bursts; k++)
-                        fx.Burst(b.origin + b.direction * (b.length * k / bursts), b.width * 0.9f, hitColor, 0.22f);
+                    fx.Beam(b.origin, b.direction, b.length, b.width, Tint(b.ability));
+                    fx.Flash(b.origin, 0.9f, Tint(b.ability), 0.3f);
                 }
                 SkillshotResolved?.Invoke(b.ability, beamHits.Count > 0 ? beamHits[0] : null);
 

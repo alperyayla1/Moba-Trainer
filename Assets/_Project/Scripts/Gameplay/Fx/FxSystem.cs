@@ -4,8 +4,8 @@ using UnityEngine;
 namespace MobaTrainer.Gameplay
 {
     /// <summary>
-    /// Short-lived ground effects (click indicators, blink flashes, impact rings) animated
-    /// from a fixed-size array — no allocations, no coroutines.
+    /// Short-lived effects (click markers, blink flashes, impacts, beams, fire columns) animated from a
+    /// fixed-size array, plus one shared particle system for sparks — no allocations, no coroutines.
     /// </summary>
     public class FxSystem : MonoBehaviour
     {
@@ -14,71 +14,143 @@ namespace MobaTrainer.Gameplay
         [Header("Pooling")]
         public GroundMarker markerPrefab;
         public Material transparentMaterial;
-        public int capacity = 48;
+        [Tooltip("MobaTrainer/SpellFx: rings, bursts, beams, columns.")]
+        public Material spellMaterial;
+        public ParticleSystem sparks;
+        public int capacity = 96;
 
         private struct Fx
         {
             public GroundMarker marker;
             public float age;
             public float duration;
-            public float scaleFrom;
-            public float scaleTo;
+            public Vector3 scaleFrom;
+            public Vector3 scaleTo;
             public Color color;
             public Transform follow;
+            public bool spell;      // the shader animates it from its age; else it just fades
         }
 
         private ComponentPool<GroundMarker> pool;
         private Fx[] fx;
         private int count;
-        private Mesh clickRing;
         private Mesh flashRing;
-        private Mesh disc;
+        private Mesh quad;
+        private Mesh upright;
 
         private void Awake()
         {
             Instance = this;
             pool = new ComponentPool<GroundMarker>(markerPrefab, transform, capacity);
-            foreach (GroundMarker m in GetComponentsInChildren<GroundMarker>(true)) m.SetMaterial(transparentMaterial);
             fx = new Fx[capacity];
-            clickRing = MeshFactory.Ring(0.5f, 0.09f, 0.03f, 48);
             flashRing = MeshFactory.Ring(1f, 0.12f, 0.08f, 64);
-            disc = MeshFactory.Disc(1f, 0.55f, 0f, 0.02f, 48);
+            quad = MeshFactory.Quad();
+            upright = MeshFactory.UprightQuad();
         }
 
-        /// <summary>Right-click / attack-move acknowledgement: shrinking ring at the ground point.</summary>
+        /// <summary>Right-click / attack-move acknowledgement: arrows closing in on the ground point.</summary>
         public void ClickIndicator(Vector3 position, Color color)
         {
-            Spawn(clickRing, position, color, 0.32f, 1.25f, 0.35f, null);
+            Spawn(quad, position, Quaternion.identity, color, 0.42f, Flat(1.7f), Flat(1.7f), 0.05f, SpellLook.Click);
         }
 
         /// <summary>Pulse ring attached to a unit (attack order acknowledgement).</summary>
         public void UnitPulse(Transform unit, float radius, Color color)
         {
-            Spawn(flashRing, unit.position, color, 0.3f, radius * 1.4f, radius * 0.9f, unit);
+            int i = Add(flashRing, transparentMaterial, unit.position, Quaternion.identity, color, 0.3f, Flat(radius * 1.4f), Flat(radius * 0.9f), 0.03f);
+            fx[i].follow = unit;
         }
 
-        /// <summary>Expanding flash, e.g. blink origin/destination or skillshot impact.</summary>
+        /// <summary>Expanding shock ring with a few sparks, e.g. a blink or a skillshot impact.</summary>
         public void Flash(Vector3 position, float radius, Color color, float duration = 0.35f)
         {
-            Spawn(flashRing, position, color, duration, radius * 0.4f, radius, null);
+            float size = radius * 2f / 0.8f;
+            Spawn(quad, position, Quaternion.identity, color, duration * 1.15f, Flat(size * 0.45f), Flat(size), 0.06f, SpellLook.Shock);
+            Sparks(position + Vector3.up * 0.6f, Mathf.Clamp(Mathf.RoundToInt(radius * 6f), 3, 12), color, 2.5f + radius * 2f);
         }
 
+        /// <summary>Area blast that fills its circle exactly to <paramref name="radius"/>.</summary>
         public void Burst(Vector3 position, float radius, Color color, float duration = 0.25f)
         {
-            Spawn(disc, position, color, duration, radius * 0.6f, radius, null);
+            float size = radius * 2f / 0.87f;
+            Spawn(quad, position, Quaternion.identity, color, duration * 1.4f, Flat(size), Flat(size), 0.055f, SpellLook.Burst);
+            Sparks(position + Vector3.up * 0.4f, Mathf.Clamp(Mathf.RoundToInt(radius * 6f), 4, 18), color, 3f + radius * 1.5f);
         }
 
-        private void Spawn(Mesh mesh, Vector3 position, Color color, float duration, float from, float to, Transform follow)
+        /// <summary>Hit confirmation at body height: a white-hot pop, a shock ring and sparks along the shot.</summary>
+        public void Impact(Vector3 position, float radius, Color color)
         {
-            if (count >= fx.Length)
+            Spawn(quad, position, Quaternion.identity, color, 0.20f, Flat(radius * 1.6f), Flat(radius * 3.4f), 1.25f, SpellLook.Glow);
+            Spawn(quad, position, Quaternion.identity, color, 0.30f, Flat(radius * 1.2f), Flat(radius * 2.6f), 1.2f, SpellLook.Shock);
+            Sparks(position + Vector3.up * 1.2f, 14, color, 7f);
+        }
+
+        /// <summary>A beam of the given hit width from <paramref name="origin"/> along <paramref name="direction"/>.</summary>
+        public void Beam(Vector3 origin, Vector3 direction, float length, float width, Color color, float duration = 0.45f)
+        {
+            Quaternion rot = Quaternion.LookRotation(direction);
+            Vector3 mid = origin + direction * (length * 0.5f);
+            var size = new Vector3(width / 0.62f, 1f, length);
+            Spawn(quad, mid, rot, color, duration, size, size, 0.07f, SpellLook.Beam);
+            for (float d = 0.5f; d < length; d += 0.7f) Sparks(origin + direction * d + Vector3.up * 0.5f, 1, color, 4f);
+        }
+
+        /// <summary>Column of fire (or light) standing on the ground, turned to the camera.</summary>
+        public void Pillar(Vector3 position, float radius, float height, Color color, float duration = 0.5f)
+        {
+            Camera cam = Camera.main;
+            float yaw = cam != null ? cam.transform.eulerAngles.y : 0f;
+            var size = new Vector3(radius * 2.4f, height, 1f);
+            Spawn(upright, position, Quaternion.Euler(0f, yaw, 0f), color, duration, size, size, 0.02f, SpellLook.Pillar);
+        }
+
+        /// <summary>Blink in or out: ring, light column and a shower of sparks.</summary>
+        public void Blink(Vector3 position, float radius, Color color)
+        {
+            Flash(position, radius, color, 0.4f);
+            Pillar(position, radius * 0.55f, 2.8f, color, 0.35f);
+            Sparks(position + Vector3.up * 0.9f, 22, color, 5f);
+        }
+
+        private void Sparks(Vector3 position, int amount, Color color, float speed)
+        {
+            for (int i = 0; i < amount; i++)
             {
-                // Recycle the oldest effect.
-                Kill(0);
+                Vector3 v = Random.onUnitSphere;
+                v.y = Mathf.Abs(v.y) * 0.8f;
+                Spark(position, v * (speed * Random.Range(0.35f, 1f)), color, Random.Range(0.05f, 0.12f), Random.Range(0.18f, 0.42f));
             }
+        }
+
+        public void Spark(Vector3 position, Vector3 velocity, Color color, float size, float life)
+        {
+            if (sparks == null) return;
+            var e = new ParticleSystem.EmitParams
+            {
+                position = position, velocity = velocity, startSize = size, startLifetime = life,
+                startColor = Color.Lerp(color, Color.white, 0.35f).WithAlpha(1f),
+            };
+            sparks.Emit(e, 1);
+        }
+
+        private static Vector3 Flat(float s) => new Vector3(s, 1f, s);
+
+        private void Spawn(Mesh mesh, Vector3 position, Quaternion rotation, Color color, float duration, Vector3 from, Vector3 to, float height, SpellLook look)
+        {
+            int i = Add(mesh, spellMaterial, position, rotation, color, duration, from, to, height);
+            fx[i].spell = look != SpellLook.Glow;
+            fx[i].marker.SetMode((float)look);
+            if (fx[i].spell) fx[i].marker.SetFill(0f);
+        }
+
+        private int Add(Mesh mesh, Material material, Vector3 position, Quaternion rotation, Color color, float duration, Vector3 from, Vector3 to, float height)
+        {
+            if (count >= fx.Length) Kill(0);     // recycle
             GroundMarker m = pool.Get();
-            m.SetMaterial(transparentMaterial);
-            m.Set(mesh, position, Quaternion.identity, Vector3.one * from, color, 0.03f);
-            fx[count++] = new Fx { marker = m, age = 0f, duration = duration, scaleFrom = from, scaleTo = to, color = color, follow = follow };
+            m.SetMaterial(material);
+            m.Set(mesh, position, rotation, from, color, height);
+            fx[count] = new Fx { marker = m, duration = duration, scaleFrom = from, scaleTo = to, color = color };
+            return count++;
         }
 
         private void Kill(int index)
@@ -103,24 +175,23 @@ namespace MobaTrainer.Gameplay
                     continue;
                 }
                 float ease = 1f - (1f - t) * (1f - t);
-                float s = Mathf.Lerp(f.scaleFrom, f.scaleTo, ease);
                 Transform tr = f.marker.transform;
-                tr.localScale = new Vector3(s, 1f, s);
+                tr.localScale = Vector3.Lerp(f.scaleFrom, f.scaleTo, ease);
                 if (f.follow != null)
                 {
                     Vector3 p = f.follow.position;
                     p.y = 0.03f;
                     tr.position = p;
                 }
-                Color c = f.color;
-                c.a *= 1f - t;
-                f.marker.SetColor(c);
+                if (f.spell) f.marker.SetFill(t);
+                else f.marker.SetColor(f.color.WithAlpha(f.color.a * (1f - t)));
             }
         }
 
         public void ClearAll()
         {
             while (count > 0) Kill(count - 1);
+            if (sparks != null) sparks.Clear();
         }
     }
 }

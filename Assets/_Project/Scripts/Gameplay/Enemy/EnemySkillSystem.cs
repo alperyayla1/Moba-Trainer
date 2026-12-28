@@ -21,17 +21,14 @@ namespace MobaTrainer.Gameplay
 
         [Header("Look")]
         public float projectileHeight = 1.2f;
-        [ColorUsage(false, true)] public Color boltCore = new Color(1.9f, 0.6f, 2.6f);
-        public Color boltTrail = new Color(0.75f, 0.35f, 1f, 0.8f);
-        [ColorUsage(false, true)] public Color shardCore = new Color(0.5f, 1.8f, 2.6f);
-        public Color shardTrail = new Color(0.35f, 0.8f, 1f, 0.8f);
+        public Color boltColor = new Color(1f, 0.24f, 0.62f, 1f);      // magenta orb
+        public Color shardColor = new Color(1f, 0.30f, 0.16f, 1f);     // crimson shard (cyan belongs to the player now)
         public Color telegraphColor = new Color(1f, 0.25f, 0.3f, 0.32f);
         public Color hitColor = new Color(1f, 0.3f, 0.35f, 0.9f);
         [Tooltip("Light beam: the thin line that shows where it will fire, then the beam itself.")]
-        public Color beamCharge = new Color(1f, 0.95f, 0.75f, 0.55f);
-        public Color beamColor = new Color(1f, 0.93f, 0.6f, 0.9f);
+        public Color beamCharge = new Color(1f, 0.62f, 0.25f, 0.6f);
+        public Color beamColor = new Color(1f, 0.55f, 0.16f, 1f);
         public Color fireTelegraph = new Color(1f, 0.42f, 0.08f, 0.34f);
-        [ColorUsage(false, true)] public Color fireCore = new Color(3.2f, 1.2f, 0.25f);
         public Color fireHit = new Color(1f, 0.55f, 0.12f, 0.95f);
 
         /// <summary>(hitUnit or null). Null = the shot expired without hitting anyone (dodged).</summary>
@@ -58,25 +55,14 @@ namespace MobaTrainer.Gameplay
             public GroundMarker telegraph;
             public GroundMarker ring;
             public Transform visual;
-            public byte look;           // line: 0 = magenta orb, 1 = cyan shard · circle: 0 = red, 1 = fire pillar
+            public byte look;           // line: 0 = magenta orb, 1 = crimson shard · circle: 0 = red, 1 = fire pillar
         }
-
-        private struct Pillar
-        {
-            public Transform visual;
-            public float age, life, radius;
-        }
-        private readonly System.Collections.Generic.List<Pillar> pillars = new System.Collections.Generic.List<Pillar>();
 
         private Shot[] shots;
 
-        private struct Fade { public GroundMarker marker; public float life, total; public Color color; }
-        private readonly System.Collections.Generic.List<Fade> fades = new System.Collections.Generic.List<Fade>();
         private ComponentPool<Transform> projectilePool;
         private ComponentPool<GroundMarker> markerPool;
-        private MaterialPropertyBlock mpb;
         private Mesh unitDisc, unitRing;
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private void Awake()
         {
@@ -84,7 +70,6 @@ namespace MobaTrainer.Gameplay
             shots = new Shot[capacity];
             projectilePool = new ComponentPool<Transform>(projectilePrefab, transform, capacity / 2);
             markerPool = new ComponentPool<GroundMarker>(markerPrefab, transform, capacity);
-            mpb = new MaterialPropertyBlock();
             unitDisc = MeshFactory.Disc(1f, 1f, 1f, 0.03f, 64);
             unitRing = MeshFactory.Ring(1f, 0.06f, 0.03f, 64);
         }
@@ -167,10 +152,7 @@ namespace MobaTrainer.Gameplay
 
         public void ClearAll()
         {
-            foreach (Fade f in fades) if (f.marker != null) markerPool.Release(f.marker);
-            fades.Clear();
             for (int i = 0; i < shots.Length; i++) shots[i] = default;
-            pillars.Clear();
             projectilePool.ReleaseAll();
             markerPool.ReleaseAll();
         }
@@ -181,8 +163,6 @@ namespace MobaTrainer.Gameplay
         {
             float dt = Time.deltaTime;
             if (dt <= 0f || shots == null) return;   // not initialised (e.g. scripts reloaded during Play)
-            TickPillars(dt);
-            TickFades(dt);
             for (int i = 0; i < shots.Length; i++)
             {
                 if (!shots[i].active) continue;
@@ -212,7 +192,8 @@ namespace MobaTrainer.Gameplay
                     Sound?.Invoke("enemy_cast", s.origin);
                     s.position = s.origin;
                     s.visual = projectilePool.Get();
-                    Style(s.visual, s.origin + Vector3.up * projectileHeight, s.radius * (s.look == 1 ? 1.1f : 1.4f), s.look);
+                    s.visual.GetComponent<SpellVisual>().Show(s.look == 1 ? SpellLook.Comet : SpellLook.Orb, s.origin + Vector3.up * projectileHeight, s.direction,
+                        s.radius * 2f, s.look == 1 ? 2.2f : 1.4f, s.look == 1 ? shardColor : boltColor, 35f);
                 }
 
                 if (s.isCircle) continue;
@@ -224,7 +205,7 @@ namespace MobaTrainer.Gameplay
                 if (hit != null)
                 {
                     hit.TakeDamage(s.damage, s.owner);
-                    FxSystem.Instance?.Flash(hit.Position, hit.radius + 0.4f, hitColor, 0.3f);
+                    FxSystem.Instance?.Impact(hit.Position, hit.radius + 0.2f, hitColor);
                     ShotResolved?.Invoke(hit);
                     Free(i);
                     continue;
@@ -270,7 +251,7 @@ namespace MobaTrainer.Gameplay
                 Sound?.Invoke("pillar", s.position);
                 FxSystem.Instance?.Burst(s.position, s.radius, fireHit.WithAlpha(0.75f), 0.35f);
                 FxSystem.Instance?.Flash(s.position, s.radius * 1.1f, fireHit, 0.3f);
-                SpawnPillar(s.position, s.radius);
+                FxSystem.Instance?.Pillar(s.position, s.radius * 0.85f, 4.4f, fireHit, 0.55f);
             }
             else
             {
@@ -297,75 +278,10 @@ namespace MobaTrainer.Gameplay
                 FxSystem.Instance?.Flash(unit.Position, unit.radius + 0.5f, beamColor, 0.3f);
                 if (first == null) first = unit;
             }
-            // The beam itself: a bright strip that fades out quickly.
-            GroundMarker beam = markerPool.Get();
-            beam.SetMaterial(transparentMaterial);
-            beam.Set(MeshFactory.Rect(s.range, s.radius * 2f, 0.12f), s.origin, Quaternion.LookRotation(s.direction), Vector3.one, beamColor, 0.05f);
-            fades.Add(new Fade { marker = beam, life = 0.4f, total = 0.4f, color = beamColor });
+            FxSystem.Instance?.Beam(s.origin, s.direction, s.range, s.radius * 2f, beamColor, 0.45f);
             FxSystem.Instance?.Flash(s.origin, 1.2f, beamColor, 0.3f);
             Sound?.Invoke("beam_fire", s.origin);
             ShotResolved?.Invoke(first);
-        }
-
-        private void TickFades(float dt)
-        {
-            for (int i = fades.Count - 1; i >= 0; i--)
-            {
-                Fade f = fades[i];
-                f.life -= dt;
-                if (f.life <= 0f || f.marker == null)
-                {
-                    if (f.marker != null) markerPool.Release(f.marker);
-                    fades.RemoveAt(i);
-                    continue;
-                }
-                f.marker.SetColor(f.color.WithAlpha(f.color.a * (f.life / f.total)));
-                fades[i] = f;
-            }
-        }
-
-        /// <summary>Short-lived column of fire where a pillar erupts.</summary>
-        private void SpawnPillar(Vector3 center, float radius)
-        {
-            Transform v = projectilePool.Get();
-            if (v == null) return;
-            v.position = center + Vector3.up * 1.4f;
-            v.rotation = Quaternion.identity;
-            var r = v.GetComponent<MeshRenderer>();
-            if (r != null)
-            {
-                r.GetPropertyBlock(mpb);
-                mpb.SetColor(BaseColorId, fireCore);
-                r.SetPropertyBlock(mpb);
-            }
-            var trail = v.GetComponentInChildren<TrailRenderer>();
-            if (trail != null) { trail.Clear(); trail.emitting = false; }
-            pillars.Add(new Pillar { visual = v, life = 0.35f, radius = radius });
-            TickPillarVisual(pillars[pillars.Count - 1]);
-        }
-
-        private void TickPillars(float dt)
-        {
-            for (int i = pillars.Count - 1; i >= 0; i--)
-            {
-                Pillar p = pillars[i];
-                p.age += dt;
-                if (p.age >= p.life || p.visual == null)
-                {
-                    if (p.visual != null) projectilePool.Release(p.visual);
-                    pillars.RemoveAt(i);
-                    continue;
-                }
-                pillars[i] = p;
-                TickPillarVisual(p);
-            }
-        }
-
-        private static void TickPillarVisual(Pillar p)
-        {
-            float k = Mathf.Clamp01(p.age / p.life);
-            float w = p.radius * 1.3f * (1f - k * 0.8f);       // thins out as it fades
-            p.visual.localScale = new Vector3(w, 2.8f * (0.6f + 0.4f * Mathf.Sin(Mathf.Min(1f, k * 3f) * Mathf.PI * 0.5f)), w);
         }
 
         private Unit FirstHit(Vector3 from, Vector3 to, float radius, Unit owner)
@@ -392,30 +308,6 @@ namespace MobaTrainer.Gameplay
                 }
             }
             return best;
-        }
-
-        private void Style(Transform v, Vector3 position, float scale, byte look)
-        {
-            v.position = position;
-            v.localScale = new Vector3(scale, scale, scale * (look == 1 ? 2.6f : 1.3f));
-            var r = v.GetComponent<MeshRenderer>();
-            if (r != null)
-            {
-                r.GetPropertyBlock(mpb);
-                mpb.SetColor(BaseColorId, look == 1 ? shardCore : boltCore);
-                r.SetPropertyBlock(mpb);
-            }
-            var trail = v.GetComponentInChildren<TrailRenderer>();
-            if (trail != null)
-            {
-                trail.Clear();
-                trail.time = 0.07f;              // short tail: reads as a ball, not a beam
-                trail.widthMultiplier = 0.5f;
-                Color tc = look == 1 ? shardTrail : boltTrail;
-                trail.startColor = tc;
-                trail.endColor = tc * new Color(1f, 1f, 1f, 0f);
-                trail.emitting = true;
-            }
         }
 
         private int FreeSlot()

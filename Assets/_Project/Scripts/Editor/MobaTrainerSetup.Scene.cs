@@ -91,24 +91,39 @@ namespace MobaTrainer.EditorTools
             marker.AddComponent<GroundMarker>();
             p.marker = SavePrefab<GroundMarker>(marker, "GroundMarker");
 
-            // Player projectile
-            // Glowing white-gold core (HDR colour set per shot -> bloom) with a tapered energy trail.
-            GameObject proj = NewPrimitive(PrimitiveType.Sphere, "PlayerProjectile", null, m.projectile);
-            proj.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-            proj.transform.localScale = Vector3.one * 0.35f;
+            // Projectile (player and enemy): empty root moved by the skill systems, drawn by SpellVisual.
+            Mesh flatQuad = SaveMesh("SpellQuad", AssetCopy(MeshFactory.Quad()));
+            var proj = new GameObject("PlayerProjectile");
+            var spell = proj.AddComponent<SpellVisual>();
+            MeshRenderer Layer(string layerName)
+            {
+                var layer = new GameObject(layerName, typeof(MeshFilter), typeof(MeshRenderer));
+                layer.transform.SetParent(proj.transform, false);
+                layer.GetComponent<MeshFilter>().sharedMesh = flatQuad;
+                var mr = layer.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = m.spell;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                return mr;
+            }
+            spell.groundLight = Layer("GroundLight");
+            spell.tail = Layer("Tail");
+            spell.body = Layer("Body");
+            spell.body.sortingOrder = 2;
+            spell.tail.sortingOrder = 1;
             var trailGo = new GameObject("Trail");
             trailGo.transform.SetParent(proj.transform, false);
             var trail = trailGo.AddComponent<TrailRenderer>();
             trail.sharedMaterial = LoadOrMakeTrailMaterial();
-            trail.time = 0.16f;
+            trail.time = 0.22f;
             trail.minVertexDistance = 0.08f;
-            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.35f, 0.7f), new Keyframe(1f, 0f));
-            trail.widthMultiplier = 1f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(0.35f, 0.6f), new Keyframe(1f, 0f));
             trail.alignment = LineAlignment.View;
             trail.textureMode = LineTextureMode.Stretch;
             trail.shadowCastingMode = ShadowCastingMode.Off;
             trail.receiveShadows = false;
             trail.numCapVertices = 4;
+            spell.trail = trail;
 
             p.projectile = SavePrefab<Transform>(proj, "PlayerProjectile");
 
@@ -162,21 +177,21 @@ namespace MobaTrainer.EditorTools
             // Lighting & environment ------------------------------------------------
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.Hex(0x9DB0BF);
-            RenderSettings.ambientEquatorColor = Palette.Hex(0x6E7A6E);
-            RenderSettings.ambientGroundColor = Palette.Hex(0x3A3A31);
+            RenderSettings.ambientSkyColor = Palette.Hex(0x8FB0C4);   // cool sky light: shadows lean teal
+            RenderSettings.ambientEquatorColor = Palette.Hex(0x5E7C80);
+            RenderSettings.ambientGroundColor = Palette.Hex(0x33413C);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = Palette.Hex(0x1A201D);
-            RenderSettings.fogDensity = 0.011f;
+            RenderSettings.fogColor = Palette.Hex(0x14282C);
+            RenderSettings.fogDensity = 0.0085f;
 
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.color = Palette.Hex(0xFFF1DC);
-            light.intensity = 1.35f;
+            light.color = Palette.Hex(0xFFEBCB);
+            light.intensity = 1.75f;
             light.shadows = LightShadows.Soft;
-            light.shadowStrength = 0.7f;
+            light.shadowStrength = 0.82f;
             lightGo.transform.rotation = Quaternion.Euler(52f, -32f, 0f);
 
             VolumeProfile profile = BuildVolumeProfile();
@@ -190,7 +205,7 @@ namespace MobaTrainer.EditorTools
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Hex(0x131816);
+            cam.backgroundColor = Palette.Hex(0x0E1F22);
             cam.fieldOfView = 40f;
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 200f;
@@ -252,6 +267,8 @@ namespace MobaTrainer.EditorTools
             var fx = fxGo.AddComponent<FxSystem>();
             fx.markerPrefab = prefabs.marker;
             fx.transparentMaterial = mats.transparent;
+            fx.spellMaterial = mats.spell;
+            fx.sparks = BuildSparks(fxGo.transform, mats.particle);
 
             var skillGo = new GameObject("PlayerSkillSystem");
             skillGo.transform.SetParent(arenaGo.transform, false);
@@ -260,10 +277,12 @@ namespace MobaTrainer.EditorTools
             skills.markerPrefab = prefabs.marker;
             skills.transparentMaterial = mats.transparent;
             skills.telegraphMaterial = mats.telegraph;
+            skills.spellMaterial = mats.spell;
 
             var indicatorGo = new GameObject("CastIndicator");
             indicatorGo.transform.SetParent(arenaGo.transform, false);
             var indicator = indicatorGo.AddComponent<CastIndicator>();
+            indicator.shapeMaterial = mats.telegraph;
             indicator.rangeRing = InstantiateMarker(prefabs.marker, indicatorGo.transform, "RangeRing");
             indicator.shape = InstantiateMarker(prefabs.marker, indicatorGo.transform, "Shape");
             indicator.destination = InstantiateMarker(prefabs.marker, indicatorGo.transform, "Destination");
@@ -271,9 +290,9 @@ namespace MobaTrainer.EditorTools
 
             PlayerController player = BuildPlayer(arenaGo.transform, mats, abilities, indicator, cam);
 
-            BuildEnvironment(arenaGo.transform, mats.particle);
+            BuildEnvironment(arenaGo.transform, mats.particle, mats.floor);
             BuildAtmosphere(arenaGo.transform, mats.particle);
-            MapVariant survivalMap = BuildSurvivalMap(arenaGo.transform, mats.particle, light);
+            MapVariant survivalMap = BuildSurvivalMap(arenaGo.transform, mats.particle, light, floorRenderer);
             // Starfall Circuit is switched off for now (EnableStarfallCircuit); its code stays in Scripts/RiftSurvivor.
             MapVariant starfallMap = EnableStarfallCircuit ? BuildStarfallMap(arenaGo.transform, light) : null;
 
@@ -377,6 +396,41 @@ namespace MobaTrainer.EditorTools
             return m;
         }
 
+        /// <summary>One shared emitter for every spark in the game; FxSystem calls Emit.</summary>
+        private static ParticleSystem BuildSparks(Transform parent, Material mat)
+        {
+            var go = new GameObject("Sparks");
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.maxParticles = 1200;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.gravityModifier = 0.45f;
+            ParticleSystem.EmissionModule em = ps.emission;
+            em.enabled = false;
+            ParticleSystem.ShapeModule sh = ps.shape;
+            sh.enabled = false;
+            ParticleSystem.SizeOverLifetimeModule size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+            ParticleSystem.LimitVelocityOverLifetimeModule drag = ps.limitVelocityOverLifetime;
+            drag.enabled = true;
+            drag.drag = 3f;
+            drag.limit = 50f;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.lengthScale = 2.2f;
+            r.velocityScale = 0.05f;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            r.sortingOrder = 3;
+            return ps;
+        }
+
         private static AudioClip LoadClip(string relative)
         {
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(Root + "/Audio/" + relative);
@@ -411,21 +465,29 @@ namespace MobaTrainer.EditorTools
             AssetDatabase.CreateAsset(profile, path);
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(1.0f);
-            bloom.intensity.Override(0.4f);
-            bloom.scatter.Override(0.6f);
+            bloom.threshold.Override(0.95f);
+            bloom.intensity.Override(0.85f);
+            bloom.scatter.Override(0.62f);
             AssetDatabase.AddObjectToAsset(bloom, profile);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.36f);
-            vignette.smoothness.Override(0.45f);
-            vignette.color.Override(Color.black);
+            vignette.intensity.Override(0.24f);
+            vignette.smoothness.Override(0.55f);
+            vignette.color.Override(Palette.Hex(0x04090C));
             AssetDatabase.AddObjectToAsset(vignette, profile);
 
             var grade = profile.Add<ColorAdjustments>(true);
-            grade.saturation.Override(12f);
-            grade.contrast.Override(8f);
+            grade.saturation.Override(8f);
+            grade.contrast.Override(12f);
+            grade.postExposure.Override(0.12f);
             AssetDatabase.AddObjectToAsset(grade, profile);
+
+            // Teal shadows against warm light.
+            var split = profile.Add<SplitToning>(true);
+            split.shadows.Override(Palette.Hex(0x5E7F8C));
+            split.highlights.Override(Palette.Hex(0x8C8272));
+            split.balance.Override(-8f);
+            AssetDatabase.AddObjectToAsset(split, profile);
 
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.Neutral);

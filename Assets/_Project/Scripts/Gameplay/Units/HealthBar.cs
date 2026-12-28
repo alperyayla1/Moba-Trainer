@@ -4,7 +4,7 @@ namespace MobaTrainer.Gameplay
 {
     /// <summary>
     /// Cheap world-space health bar: three camera-facing quads (background, fill, shield),
-    /// no Canvas per unit. Fill shrinks from the right.
+    /// no Canvas per unit. Fill shrinks from the right and carries a tick every 100 health.
     /// </summary>
     public class HealthBar : MonoBehaviour
     {
@@ -15,17 +15,19 @@ namespace MobaTrainer.Gameplay
 
         [Header("Layout")]
         public float width = 1.6f;
-        public float barHeight = 0.16f;
+        public float barHeight = 0.2f;
 
         [Header("Colours")]
-        public Color backgroundColor = new Color(0f, 0f, 0f, 0.75f);
+        public Color backgroundColor = new Color(0.02f, 0.03f, 0.04f, 0.88f);
         public Color fillColor = Color.red;
         public Color shieldColor = new Color(1f, 1f, 1f, 0.85f);
 
         private static Mesh quad;
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private MaterialPropertyBlock mpb;
+        private static readonly int UnitsId = Shader.PropertyToID("_Units");
         private Transform cam;
+        private Unit unit;
 
         public static Mesh QuadMesh
         {
@@ -45,6 +47,7 @@ namespace MobaTrainer.Gameplay
         private void Awake()
         {
             mpb = new MaterialPropertyBlock();
+            unit = GetComponentInParent<Unit>(true);
             Setup(background, backgroundColor, 0f, 100);
             Setup(fill, fillColor, -0.001f, 101);
             Setup(shield, shieldColor, -0.002f, 102);
@@ -87,6 +90,12 @@ namespace MobaTrainer.Gameplay
                 fill.transform.localScale = new Vector3(Mathf.Max(0.0001f, w), barHeight - 0.04f, 1f);
                 fill.transform.localPosition = new Vector3(-inner * 0.5f + w * 0.5f, 0f, -0.001f);
                 fill.enabled = health01 > 0f;
+                // One tick per 100 health; per 1000 once that would turn into noise.
+                float hundreds = unit != null ? unit.maxHealth * health01 / 100f : 0f;
+                if (unit != null && unit.maxHealth > 2500f) hundreds /= 10f;
+                fill.GetPropertyBlock(mpb);
+                mpb.SetFloat(UnitsId, hundreds);
+                fill.SetPropertyBlock(mpb);
             }
             if (shield != null)
             {

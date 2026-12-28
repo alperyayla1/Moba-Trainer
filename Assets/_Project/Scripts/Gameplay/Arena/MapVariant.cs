@@ -16,6 +16,11 @@ namespace MobaTrainer.Gameplay
         [Tooltip("Blocking circles of this map (x, z, -, radius).")]
         public Vector4[] circles = new Vector4[0];
 
+        [Tooltip("Optional: the arena floor and the material it wears while this map is shown.")]
+        public MeshRenderer floor;
+        public Material floorMaterial;
+        private Material savedFloorMaterial;
+
         [Header("Lighting")]
         public Light sun;
         public Color sunColor = Color.white;
@@ -63,6 +68,11 @@ namespace MobaTrainer.Gameplay
                 RenderSettings.ambientSkyColor = savedSky; RenderSettings.ambientEquatorColor = savedEquator; RenderSettings.ambientGroundColor = savedGround;
                 RenderSettings.fogColor = savedFog; RenderSettings.fogDensity = savedFogDensity;
                 if (cam != null) cam.backgroundColor = savedBg;
+            }
+            if (floor != null && floorMaterial != null)
+            {
+                if (on) { savedFloorMaterial = floor.sharedMaterial; floor.sharedMaterial = floorMaterial; }
+                else if (savedFloorMaterial != null) floor.sharedMaterial = savedFloorMaterial;
             }
             if (root != null) root.SetActive(on);
             if (hide != null) foreach (GameObject g in hide) if (g != null) g.SetActive(!on);

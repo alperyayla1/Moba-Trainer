@@ -34,6 +34,11 @@ namespace MobaTrainer.Core
         public static readonly Color Success       = Hex(0x3DD68C);
         public static readonly Color Highlight     = Hex(0xF5C451);
 
+        // --- Player spells (enemy spells stay in the red / magenta / orange family) -------
+        public static readonly Color SpellAzure  = Hex(0x3FB8FF);   // Wayfarer's basic skillshot, aim previews
+        public static readonly Color SpellGold   = Hex(0xFFB63A);   // mark, blink, bolt
+        public static readonly Color SpellArcane = Hex(0x7A7CFF);   // the Arcanist's kit
+
         // --- Arena (placeholder art) ---------------------------------------------
         public static readonly Color Floor      = Hex(0x070708);
         public static readonly Color FloorGrid  = Hex(0x1A1214);

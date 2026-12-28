@@ -8,9 +8,9 @@ using UnityEngine.Rendering;
 namespace MobaTrainer.EditorTools
 {
     /// <summary>
-    /// Stylized arena dressing: curved stone walls with braziers, grass pockets behind them and a ring
-    /// of low-poly pines outside the play area. All meshes are generated (flat-shaded low poly),
-    /// all layout is seeded so every rebuild gives the same map. Walls, pillars and pocket trees
+    /// Arena dressing: overgrown rock walls with stone braziers, a river pool with tall brush behind each
+    /// long wall, and a rocky rim with forest around the play area. Meshes and the painted ground come from
+    /// MobaTrainerSetup.EnvArt.cs; all layout is seeded so every rebuild gives the same map. Walls, pillars and pocket trees
     /// register blocking circles in <see cref="ObstacleField"/>.
     /// </summary>
     public static partial class MobaTrainerSetup
@@ -19,13 +19,13 @@ namespace MobaTrainer.EditorTools
 
         private class EnvMaterials
         {
-            public Material stone, stoneDark, metal, bark, leaves, leavesDark, grass, flame, floorGlow, cliff, mossTop;
+            public Material rock, ruin, metal, foliage, grass, coal, flame, fire, floorGlow;
         }
 
         private class EnvMeshes
         {
-            public Mesh[] rocks;
-            public Mesh pillar, cup, tree, grass, glowQuad;
+            public Mesh[] rocks, blocks, conifers, leafy, bushes, brush, tufts, flowers;
+            public Mesh plinth, bowl, coals, column, glowQuad, upright;
         }
 
         // Wall polylines (x, z). The SE set mirrors the NW set through the centre so both sides play the same.
@@ -42,7 +42,7 @@ namespace MobaTrainer.EditorTools
             new[] { new Vector2(6.2f, 1.2f), new Vector2(4.6f, 3.4f) },
         };
 
-        private static void BuildEnvironment(Transform arenaRoot, Material particleTemplate)
+        private static void BuildEnvironment(Transform arenaRoot, Material particleTemplate, Material floor)
         {
             if (!AssetDatabase.IsValidFolder(PropDir)) AssetDatabase.CreateFolder(GenDir, "Props");
             EnvMaterials mat = BuildEnvMaterials();
@@ -52,6 +52,9 @@ namespace MobaTrainer.EditorTools
             root.transform.SetParent(arenaRoot, false);
             var obstacles = new List<Vector4>();
             var rng = new System.Random(1337);
+
+            // Collision comes from its own random stream, so changing the art never moves a wall.
+            var layout = new System.Random(1337);
 
             // Walls: chunky rock outcrops with mossy, overgrown tops and braziers at the tips ------------
             var walls = new GameObject("Walls").transform;
@@ -64,56 +67,72 @@ namespace MobaTrainer.EditorTools
                 Vector2[] line = WallLines[w];
                 bool smallRock = w >= 4;
                 float maxHalfWidth = line.Length > 2 ? 1.35f : (smallRock ? 0.95f : 1.05f);
-                BuildCliffWall(walls, line, maxHalfWidth, mat, mesh, rng, obstacles, out Vector2 tipA, out Vector2 tipB);
+                BuildCliffWall(walls, line, maxHalfWidth, mat, mesh, layout, rng, obstacles, out Vector2 tipA, out Vector2 tipB);
                 if (smallRock) continue; // no braziers on the small middle rocks
                 foreach (Vector2 tip in new[] { tipA, tipB })
                 {
                     bool withLight = lightCount < 8;
                     if (withLight) lightCount++;
-                    BuildPillar(walls, mesh, mat, particleTemplate, tip, withLight, rng);
+                    BuildBrazier(walls, mesh, mat, tip, withLight, rng);
+                    layout.NextDouble();
                     obstacles.Add(new Vector4(tip.x, 0f, tip.y, 0.75f));
                 }
             }
 
-            // Grass pockets behind the long walls, plus sparse tufts near the arena edge ---------------------
+            // River brush along the pools behind the long walls, lawn tufts and flowers elsewhere -------------
             var grass = new GameObject("Grass").transform;
             grass.SetParent(root.transform, false);
-            ScatterPocket(grass, mesh.grass, mat.grass, WallLines[0], rng, 120);
-            ScatterPocket(grass, mesh.grass, mat.grass, WallLines[1], rng, 120);
-            for (int i = 0; i < 60; i++)
+            ScatterBrush(grass, mesh, mat, WallLines[0], rng, 105);
+            ScatterBrush(grass, mesh, mat, WallLines[1], rng, 105);
+            for (int i = 0; i < 330; i++)
             {
-                float ang = Rand(rng, 0f, Mathf.PI * 2f);
-                float r = Rand(rng, 16.5f, 21f);
-                Vector3 p = new Vector3(Mathf.Cos(ang) * r, 0f, Mathf.Sin(ang) * r);
-                if (NearWall(new Vector2(p.x, p.z), 1.0f)) continue;
-                PlaceGrass(grass, mesh.grass, mat.grass, p, rng, 0.7f);
+                float ang = Rand(rng, 0f, Mathf.PI * 2f), r = Mathf.Lerp(8.5f, 27f, Mathf.Sqrt((float)rng.NextDouble()));
+                var p = new Vector2(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r);
+                if (NearWall(p, 0.25f) || InPool(p, 0.3f) || LaneDistance(p) < 3.4f) continue;
+                if (Mathf.PerlinNoise(p.x * 0.23f + 50f, p.y * 0.23f + 50f) < 0.42f && r < 20f) continue;
+                bool flower = i % 15 == 0;
+                PlaceGrass(grass, flower ? mesh.flowers[i % mesh.flowers.Length] : mesh.tufts[i % mesh.tufts.Length], mat.grass, new Vector3(p.x, 0f, p.y), rng, flower ? 1.1f : 1f);
             }
 
-            // Trees: a few inside the pockets (blocking), a dense ring outside the arena ---------------------
+            // Trees: a few inside the pockets (blocking); outside, a rocky rim and then the forest ------------
             var trees = new GameObject("Trees").transform;
             trees.SetParent(root.transform, false);
             var placed = new List<Vector2>();
             foreach (Vector2 p in new[] { new Vector2(-15.5f, 9.5f), new Vector2(-10.5f, 14.5f), new Vector2(15.5f, -9.5f), new Vector2(10.5f, -14.5f) })
             {
-                PlaceTree(trees, mesh.tree, mat, p, rng, 1.0f);
+                PlaceTree(trees, mesh.leafy[placed.Count % mesh.leafy.Length], mat.foliage, p, rng, 1.0f);
                 placed.Add(p);
                 obstacles.Add(new Vector4(p.x, 0f, p.y, 0.45f));
             }
+            for (int i = 0; i < 74; i++)
+            {
+                float ang = (i + Rand(rng, -0.35f, 0.35f)) / 74f * Mathf.PI * 2f, big = Rand(rng, 1.5f, 3.4f);
+                float r = 20.7f + big * 0.62f + Rand(rng, 0f, 0.9f);
+                GameObject rock = NewMeshObject("RimRock", trees, mesh.rocks[rng.Next(mesh.rocks.Length)], mat.rock);
+                rock.transform.localPosition = new Vector3(Mathf.Cos(ang) * r, -0.15f, Mathf.Sin(ang) * r);
+                rock.transform.localRotation = Quaternion.Euler(Rand(rng, -7f, 7f), Rand(rng, 0f, 360f), Rand(rng, -7f, 7f));
+                rock.transform.localScale = new Vector3(big, big * Rand(rng, 0.55f, 1.0f), big * Rand(rng, 0.8f, 1.1f));
+                if (i % 3 == 0) PlaceTree(trees, mesh.bushes[i % mesh.bushes.Length], mat.foliage, new Vector2(Mathf.Cos(ang + 0.04f), Mathf.Sin(ang + 0.04f)) * (r - big * 0.4f), rng, Rand(rng, 1.2f, 1.9f));
+            }
             int attempts = 0;
-            while (placed.Count < 70 && attempts++ < 2000)
+            while (placed.Count < 150 && attempts++ < 6000)
             {
                 float ang = Rand(rng, 0f, Mathf.PI * 2f);
-                float r = Rand(rng, 21.2f, 29f);
+                float r = Mathf.Lerp(23.6f, 36f, Mathf.Pow((float)rng.NextDouble(), 1.3f));
                 var p = new Vector2(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r);
                 bool clear = true;
                 foreach (Vector2 q in placed)
                 {
-                    if ((q - p).sqrMagnitude < 2.2f * 2.2f) { clear = false; break; }
+                    if ((q - p).sqrMagnitude < 2.1f * 2.1f) { clear = false; break; }
                 }
                 if (!clear) continue;
-                PlaceTree(trees, mesh.tree, mat, p, rng, Rand(rng, 1.0f, 1.7f));
+                bool leafy = Mathf.PerlinNoise(p.x * 0.12f + 9f, p.y * 0.12f + 9f) > 0.52f;
+                Mesh[] set = leafy ? mesh.leafy : mesh.conifers;
+                PlaceTree(trees, set[rng.Next(set.Length)], mat.foliage, p, rng, Rand(rng, 1.05f, 1.75f));
                 placed.Add(p);
             }
+
+            BakeGround(floor, "GroundRift", obstacles, false);
 
             var field = root.AddComponent<ObstacleField>();
             field.circles = obstacles.ToArray();
@@ -129,17 +148,19 @@ namespace MobaTrainer.EditorTools
         /// cracks, drifting embers and a dark red-orange light. Same arena size; built hidden and only
         /// shown while that mode runs (see <see cref="MapVariant"/>).
         /// </summary>
-        private static MapVariant BuildSurvivalMap(Transform arenaRoot, Material particleTemplate, Light sun)
+        private static MapVariant BuildSurvivalMap(Transform arenaRoot, Material particleTemplate, Light sun, MeshRenderer floor)
         {
             EnvMaterials mat = lastEnvMaterials;
             EnvMeshes mesh = lastEnvMeshes;
-            Shader lit = FindShader("Universal Render Pipeline/Lit");
-            Material obsidian = LitMat("EnvObsidian", lit, 0x2A2228, 0.55f);
-            Material ash = LitMat("EnvAshRock", lit, 0x4A3C38, 0.08f);
-            Material ember = LitMat("EnvEmberStone", lit, 0x3A1A12, 0.2f);
-            ember.EnableKeyword("_EMISSION");
-            ember.SetColor("_EmissionColor", Palette.Hex(0xFF5A1A) * 1.4f);
-            ember.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            Material obsidian = EnvMat("EnvObsidian", 0x4A4048, 0f, 0f, 0.30f, 0.55f, 1.4f, 0.2f, 0.35f);
+            Material ash = EnvMat("EnvAshRock", 0x665852, 0.55f, 0f, 0.35f, 0.5f, 1.2f, 0.3f, 0.15f, false, 0x8A7B72);   // ash settles on top
+            Material ember = EnvMat("EnvEmberStone", 0x5A2A1A, 0f, 0f, 0.5f, 0.1f);
+            ember.SetColor("_Emission", new Color(2.6f, 0.62f, 0.10f));
+            foreach (Material x in new[] { obsidian, ash })
+            {
+                x.SetColor("_ShadowColor", new Color(0.34f, 0.24f, 0.26f));
+                x.SetColor("_TopColor", new Color(1.15f, 0.98f, 0.88f));
+            }
             foreach (Material x in new[] { obsidian, ash, ember }) EditorUtility.SetDirty(x);
 
             var root = new GameObject("SurvivalMap");
@@ -156,27 +177,27 @@ namespace MobaTrainer.EditorTools
                 cluster.SetParent(root.transform, false);
                 cluster.localPosition = new Vector3(c.x, 0f, c.y);
                 cluster.localRotation = Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f);
-                for (int r = 0; r < 3; r++)
+                for (int r = 0; r < 4; r++)
                 {
                     GameObject rock = NewMeshObject("Rock", cluster, mesh.rocks[rng.Next(mesh.rocks.Length)], r == 0 ? obsidian : ash);
                     rock.transform.localPosition = new Vector3(Rand(rng, -0.5f, 0.5f), 0f, Rand(rng, -0.5f, 0.5f));
                     rock.transform.localRotation = Quaternion.Euler(Rand(rng, -8f, 8f), Rand(rng, 0f, 360f), Rand(rng, -8f, 8f));
-                    rock.transform.localScale = new Vector3(Rand(rng, 0.9f, 1.4f), Rand(rng, 0.8f, 1.8f), Rand(rng, 0.9f, 1.4f));
+                    rock.transform.localScale = new Vector3(Rand(rng, 1.3f, 1.9f), Rand(rng, 1.1f, 2.4f), Rand(rng, 1.3f, 1.9f));
                 }
-                GameObject pillar = NewMeshObject("BrokenPillar", cluster, mesh.pillar, obsidian);
+                GameObject pillar = NewMeshObject("BrokenPillar", cluster, mesh.column, ash);
                 pillar.transform.localPosition = new Vector3(0.3f, 0f, -0.2f);
                 pillar.transform.localRotation = Quaternion.Euler(Rand(rng, -12f, 12f), 0f, Rand(rng, -12f, 12f));
-                pillar.transform.localScale = new Vector3(1.1f, Rand(rng, 1.6f, 2.6f), 1.1f);
+                pillar.transform.localScale = new Vector3(1f, Rand(rng, 0.8f, 1.25f), 1f);
                 GameObject crack = NewMeshObject("EmberCore", cluster, mesh.rocks[0], ember);
                 crack.transform.localPosition = new Vector3(-0.3f, 0f, 0.35f);
-                crack.transform.localScale = new Vector3(0.45f, 0.35f, 0.45f);
+                crack.transform.localScale = new Vector3(0.75f, 0.5f, 0.75f);
                 circles.Add(new Vector4(c.x, 0f, c.y, 1.25f));
             }
             foreach (Vector2 p in new[] { new Vector2(-4.6f, 3.2f), new Vector2(4.6f, -3.2f) })
             {
                 GameObject rock = NewMeshObject("SmallRock", root.transform, mesh.rocks[1], obsidian);
                 rock.transform.localPosition = new Vector3(p.x, 0f, p.y);
-                rock.transform.localScale = new Vector3(1.0f, 0.9f, 1.0f);
+                rock.transform.localScale = new Vector3(1.35f, 1.1f, 1.35f);
                 circles.Add(new Vector4(p.x, 0f, p.y, 0.7f));
             }
 
@@ -203,14 +224,14 @@ namespace MobaTrainer.EditorTools
             }
 
             // Outer ring of jagged dark rocks instead of the pine forest.
-            for (int i = 0; i < 60; i++)
+            for (int i = 0; i < 120; i++)
             {
                 float a = Rand(rng, 0f, Mathf.PI * 2f);
-                float r = Rand(rng, 21.2f, 29f);
+                float r = i < 60 ? Rand(rng, 21.8f, 24f) : Rand(rng, 23f, 34f);
                 GameObject rock = NewMeshObject("OuterRock", root.transform, mesh.rocks[rng.Next(mesh.rocks.Length)], i % 3 == 0 ? obsidian : ash);
                 rock.transform.localPosition = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
                 rock.transform.localRotation = Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f);
-                rock.transform.localScale = new Vector3(Rand(rng, 1.2f, 2.6f), Rand(rng, 1.2f, 4.2f), Rand(rng, 1.2f, 2.6f));
+                rock.transform.localScale = new Vector3(Rand(rng, 1.7f, 3.4f), Rand(rng, 1.4f, 5.0f), Rand(rng, 1.7f, 3.4f));
             }
 
             MakeParticles(root.transform, "Embers", particleTemplate, 22f, 220, new Vector2(4f, 7f), new Vector2(0.05f, 0.12f),
@@ -230,14 +251,18 @@ namespace MobaTrainer.EditorTools
                 if (t != null) hide.Add(t.gameObject);
             }
             variant.hide = hide.ToArray();
+            Material emberFloor = MakeMaterial("EmberFloor", FindShader("MobaTrainer/StylizedGround"));
+            BakeGround(emberFloor, "GroundEmber", circles, true);
+            variant.floor = floor;
+            variant.floorMaterial = emberFloor;
             variant.sun = sun;
-            variant.sunColor = Palette.Hex(0xFFB08A);
-            variant.sunIntensity = 0.85f;
+            variant.sunColor = Palette.Hex(0xFFC09A);
+            variant.sunIntensity = 1.15f;
             variant.ambientSky = Palette.Hex(0x5A3A44);
             variant.ambientEquator = Palette.Hex(0x4A2A22);
             variant.ambientGround = Palette.Hex(0x1A0E0C);
             variant.fogColor = Palette.Hex(0x1C0D09);
-            variant.fogDensity = 0.016f;
+            variant.fogDensity = 0.012f;
             variant.cameraBackground = Palette.Hex(0x120807);
             root.SetActive(false);
             return variant;
@@ -291,39 +316,51 @@ namespace MobaTrainer.EditorTools
 
         // ------------------------------------------------------------------ pieces
 
-        private static void BuildPillar(Transform parent, EnvMeshes mesh, EnvMaterials mat, Material particleTemplate, Vector2 at, bool withLight, System.Random rng)
+        private static void BuildBrazier(Transform parent, EnvMeshes mesh, EnvMaterials mat, Vector2 at, bool withLight, System.Random rng)
         {
-            var pillar = new GameObject("Pillar");
-            pillar.transform.SetParent(parent, false);
-            pillar.transform.localPosition = new Vector3(at.x, 0f, at.y);
-            pillar.transform.localRotation = Quaternion.Euler(0f, Rand(rng, 0f, 90f), 0f);
+            var root = new GameObject("Brazier").transform;
+            root.SetParent(parent, false);
+            root.localPosition = new Vector3(at.x, 0f, at.y);
+            root.localRotation = Quaternion.Euler(0f, Rand(rng, 0f, 90f), 0f);
 
-            var body = NewMeshObject("Stone", pillar.transform, mesh.pillar, mat.stone);
-            body.transform.localScale = new Vector3(1.35f, 1.7f, 1.35f);
+            NewMeshObject("Plinth", root, mesh.plinth, mat.ruin);
+            NewMeshObject("Bowl", root, mesh.bowl, mat.metal).transform.localPosition = new Vector3(0f, 1.42f, 0f);
+            GameObject coals = NewMeshObject("Coals", root, mesh.coals, mat.coal);
+            coals.transform.localPosition = new Vector3(0f, 1.66f, 0f);
+            coals.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            BuildFlame(root, mat.flame, new Vector3(0f, 1.72f, 0f));
+            // Body of the fire: upright, always facing the fixed camera; the particles above are its embers.
+            GameObject fire = NewMeshObject("Fire", root, mesh.upright, mat.fire);
+            fire.transform.rotation = Quaternion.Euler(20f, 0f, 0f);
+            fire.transform.localPosition = new Vector3(0f, 1.60f, 0f);
+            fire.transform.localScale = new Vector3(0.95f, 1.35f, 1f);
+            fire.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
-            var cup = NewMeshObject("Brazier", pillar.transform, mesh.cup, mat.metal);
-            cup.transform.localPosition = new Vector3(0f, 1.7f, 0f);
-            cup.transform.localScale = new Vector3(0.5f, 0.28f, 0.5f);
+            // Fallen masonry around the foot.
+            for (int i = 0; i < 2; i++)
+            {
+                float a = Rand(rng, 0f, 6.28f);
+                GameObject block = NewMeshObject("Block", root, mesh.blocks[rng.Next(mesh.blocks.Length)], mat.ruin);
+                block.transform.localPosition = new Vector3(Mathf.Cos(a) * 0.62f, -0.05f, Mathf.Sin(a) * 0.62f);
+                block.transform.localRotation = Quaternion.Euler(Rand(rng, -14f, 14f), Rand(rng, 0f, 360f), Rand(rng, -14f, 14f));
+                block.transform.localScale = Vector3.one * Rand(rng, 0.38f, 0.58f);
+            }
 
-            BuildFlame(pillar.transform, mat.flame, new Vector3(0f, 1.95f, 0f));
-
-            var glow = NewMeshObject("FloorGlow", pillar.transform, mesh.glowQuad, mat.floorGlow);
+            var glow = NewMeshObject("FloorGlow", root, mesh.glowQuad, mat.floorGlow);
             glow.transform.localPosition = new Vector3(0f, 0.03f, 0f);
-            glow.transform.localScale = Vector3.one * 5f;
+            glow.transform.localScale = Vector3.one * 5.5f;
             glow.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
-            if (withLight)
-            {
-                var lightGo = new GameObject("Light");
-                lightGo.transform.SetParent(pillar.transform, false);
-                lightGo.transform.localPosition = new Vector3(0f, 2.3f, 0f);
-                var l = lightGo.AddComponent<Light>();
-                l.type = LightType.Point;
-                l.color = Palette.Hex(0xFF9A45);
-                l.range = 4.5f;
-                l.intensity = 2.2f;
-                l.shadows = LightShadows.None;
-            }
+            if (!withLight) return;
+            var lightGo = new GameObject("Light");
+            lightGo.transform.SetParent(root, false);
+            lightGo.transform.localPosition = new Vector3(0f, 2.5f, 0f);
+            var l = lightGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = Palette.Hex(0xFF9A45);
+            l.range = 6f;
+            l.intensity = 3.2f;
+            l.shadows = LightShadows.None;
         }
 
         private static void BuildFlame(Transform parent, Material mat, Vector3 localPos)
@@ -373,14 +410,13 @@ namespace MobaTrainer.EditorTools
             r.receiveShadows = false;
         }
 
-        private static void PlaceTree(Transform parent, Mesh treeMesh, EnvMaterials mat, Vector2 p, System.Random rng, float scale)
+        private static void PlaceTree(Transform parent, Mesh treeMesh, Material mat, Vector2 p, System.Random rng, float scale, float y = -0.05f)
         {
-            var go = NewMeshObject("Pine", parent, treeMesh, null);
-            go.GetComponent<MeshRenderer>().sharedMaterials = new[] { mat.bark, rng.NextDouble() < 0.5 ? mat.leaves : mat.leavesDark };
-            go.transform.localPosition = new Vector3(p.x, 0f, p.y);
-            go.transform.localRotation = Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f);
+            var go = NewMeshObject("Tree", parent, treeMesh, mat);
+            go.transform.localPosition = new Vector3(p.x, y, p.y);
+            go.transform.localRotation = Quaternion.Euler(Rand(rng, -3f, 3f), Rand(rng, 0f, 360f), Rand(rng, -3f, 3f));
             float s = scale * Rand(rng, 0.9f, 1.1f);
-            go.transform.localScale = new Vector3(s, s * Rand(rng, 0.95f, 1.15f), s);
+            go.transform.localScale = new Vector3(s, s * Rand(rng, 0.92f, 1.15f), s);
         }
 
         private static void PlaceGrass(Transform parent, Mesh grassMesh, Material grassMat, Vector3 p, System.Random rng, float scale)
@@ -393,23 +429,38 @@ namespace MobaTrainer.EditorTools
             go.transform.localScale = new Vector3(s, s * Rand(rng, 0.85f, 1.2f), s);
         }
 
-        /// <summary>Fills the pocket between a curved wall and the arena edge with grass clumps.</summary>
-        private static void ScatterPocket(Transform parent, Mesh grassMesh, Material grassMat, Vector2[] line, System.Random rng, int count)
+        /// <summary>Same shape as the painted river pool (see GroundBake.waterMask), without its wobble.</summary>
+        private static bool InPool(Vector2 p, float margin)
+        {
+            if (p.x > 0f) p = -p;
+            float arc = Mathf.Abs(Mathf.Atan2(p.y, p.x) - 2.426f) * 16f;
+            return Mathf.Abs(p.magnitude - 16.1f) < 1.25f + margin && arc < 5.1f + margin;
+        }
+
+        /// <summary>Distance to the nearest worn lane (same lines as the painted ones).</summary>
+        private static float LaneDistance(Vector2 p)
+        {
+            float best = 99f;
+            foreach (Vector2 e in new[] { new Vector2(2.2f, 24f), new Vector2(-2.2f, -24f), new Vector2(24f, 4.5f), new Vector2(-24f, -4.5f) })
+                best = Mathf.Min(best, (p - e * Mathf.Clamp01(Vector2.Dot(p, e) / e.sqrMagnitude)).magnitude);
+            return best;
+        }
+
+        /// <summary>Tall brush in dense patches on both banks of the pool behind a curved wall.</summary>
+        private static void ScatterBrush(Transform parent, EnvMeshes mesh, EnvMaterials mat, Vector2[] line, System.Random rng, int count)
         {
             float a0 = Mathf.Atan2(line[0].y, line[0].x);
             float a1 = Mathf.Atan2(line[line.Length - 1].y, line[line.Length - 1].x);
             if (a1 < a0) { float t = a0; a0 = a1; a1 = t; }
             int placed = 0, attempts = 0;
-            while (placed < count && attempts++ < count * 20)
+            while (placed < count && attempts++ < count * 60)
             {
                 float ang = Rand(rng, a0, a1);
                 var dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-                float wallR = RadiusOfLine(line, dir);
-                float r = Rand(rng, wallR + 1.9f, 20.6f);
-                if (r <= wallR + 1.9f) continue;
-                Vector2 p = dir * r;
-                if (NearWall(p, 0.8f)) continue;
-                PlaceGrass(parent, grassMesh, grassMat, new Vector3(p.x, 0f, p.y), rng, 1f);
+                Vector2 p = dir * Rand(rng, RadiusOfLine(line, dir) + 1.7f, 20.4f);
+                if (NearWall(p, 0.15f) || InPool(p, -0.35f)) continue;
+                if (Mathf.PerlinNoise(p.x * 0.42f + 20f, p.y * 0.42f + 20f) < 0.46f) continue;
+                PlaceGrass(parent, mesh.brush[rng.Next(mesh.brush.Length)], mat.grass, new Vector3(p.x, 0f, p.y), rng, 1f);
                 placed++;
             }
         }
@@ -451,7 +502,7 @@ namespace MobaTrainer.EditorTools
         /// Adds blocking circles and returns the two tip positions for braziers.
         /// </summary>
         private static void BuildCliffWall(Transform parent, Vector2[] line, float maxHalfWidth, EnvMaterials mat, EnvMeshes mesh,
-            System.Random rng, List<Vector4> obstacles, out Vector2 tipA, out Vector2 tipB)
+            System.Random layout, System.Random rng, List<Vector4> obstacles, out Vector2 tipA, out Vector2 tipB)
         {
             // Spine: Catmull-Rom through the control points, sampled every ~0.45 units.
             var spine = new List<Vector2>();
@@ -471,8 +522,11 @@ namespace MobaTrainer.EditorTools
                 Vector2 d = spine[Mathf.Min(n - 1, i + 1)] - spine[Mathf.Max(0, i - 1)];
                 dirs[i] = d.sqrMagnitude > 1e-6f ? d.normalized : Vector2.up;
                 float t = i / (float)(n - 1);
-                half[i] = maxHalfWidth * (0.55f + 0.45f * Mathf.Sin(t * Mathf.PI)) * Rand(rng, 0.9f, 1.08f);
+                half[i] = maxHalfWidth * (0.55f + 0.45f * Mathf.Sin(t * Mathf.PI)) * Rand(layout, 0.9f, 1.08f);
             }
+            // Keeps the wall widths the drills were tuned on: the original art drew this many numbers per wall.
+            int drawn = 5 * (2 * n + 8) + n + 4 * Mathf.Max(1, n / 7) + 4 * n;
+            for (int i = 0; i < drawn; i++) layout.NextDouble();
 
             // Closed outline: left side forward, end cap, right side back, start cap.
             var outline = new List<Vector2>();
@@ -492,87 +546,92 @@ namespace MobaTrainer.EditorTools
             }
             AddCap(outline, outward, spine[0], -dirs[0], half[0], true);
 
-            // Three rings: foot (y 0, pushed out), ledge (y ~0.7, jagged), top (y ~1.55, pulled in).
+            // Body: five uneven strata from a wide foot to an overgrown, domed top.
             int m = outline.Count;
-            var foot = new Vector3[m];
-            var ledge = new Vector3[m];
-            var top = new Vector3[m];
-            for (int i = 0; i < m; i++)
-            {
-                Vector2 o = outline[i], w = outward[i];
-                Vector2 f = o + w * Rand(rng, 0.28f, 0.42f);
-                Vector2 l = o + w * Rand(rng, -0.05f, 0.18f);
-                Vector2 tp = o - w * Rand(rng, 0.12f, 0.25f);
-                foot[i] = new Vector3(f.x, 0f, f.y);
-                ledge[i] = new Vector3(l.x, Rand(rng, 0.6f, 0.85f), l.y);
-                top[i] = new Vector3(tp.x, Rand(rng, 1.45f, 1.7f), tp.y);
-            }
-
-            var sides = new FlatBuilder();
-            var cap = new FlatBuilder();
-            for (int i = 0; i < m; i++)
-            {
-                int j = (i + 1) % m;
-                Vector2 wo = (outward[i] + outward[j]).normalized;
-                var out3 = new Vector3(wo.x, 0f, wo.y);
-                sides.QuadFacing(foot[i], ledge[i], ledge[j], foot[j], out3);
-                sides.QuadFacing(ledge[i], top[i], top[j], ledge[j], out3 + Vector3.up * 0.3f);
-            }
-
-            // Top: fan from points raised along the spine (gives a gentle mound instead of a flat lid).
-            var spineTop = new Vector3[n];
-            for (int i = 0; i < n; i++) spineTop[i] = new Vector3(spine[i].x, Rand(rng, 1.75f, 1.95f), spine[i].y);
-            // Outline index layout: left 0..n-1, end cap n..n+3, right (reversed) n+4..2n+3, start cap 2n+4..2n+7.
+            float[] height = { 0f, 0.42f, 0.86f, 1.22f, 1.5f };
+            float[] push = { 0.32f, 0.20f, 0.12f, -0.04f, -0.26f };
+            var ring = new Vector3[height.Length, m];
+            for (int k = 0; k < height.Length; k++)
+                for (int i = 0; i < m; i++)
+                {
+                    Vector2 q = outline[i] + outward[i] * (push[k] + Rand(rng, -0.10f, 0.10f));
+                    ring[k, i] = new Vector3(q.x, height[k] + (k == 0 ? 0f : Rand(rng, -0.09f, 0.09f)), q.y);
+                }
+            var body = new PaintBuilder();
+            for (int k = 0; k < height.Length - 1; k++)
+                for (int i = 0; i < m; i++)
+                {
+                    int j = (i + 1) % m;
+                    Vector2 wo = (outward[i] + outward[j]).normalized;
+                    Vector3 face = new Vector3(wo.x, 0.25f, wo.y);
+                    float tone = Rand(rng, 0.86f, 1.08f);
+                    Color c0 = Shade(Color.white, tone * (0.72f + 0.10f * k)), c1 = Shade(Color.white, tone * (0.80f + 0.10f * k));
+                    body.FlatFacing(ring[k, i], ring[k + 1, i], ring[k + 1, j], c0, c1, c1, face);
+                    body.FlatFacing(ring[k, i], ring[k + 1, j], ring[k, j], c0, c1, c0, face);
+                }
+            int last = height.Length - 1;
             const int capPts = 4;
             int Right(int i) => n + capPts + (n - 1 - i);
+            var spineTop = new Vector3[n];
+            for (int i = 0; i < n; i++) spineTop[i] = new Vector3(spine[i].x, Rand(rng, 1.68f, 1.88f), spine[i].y);
+            Color cap = Shade(Color.white, 0.95f);
             for (int i = 0; i < n - 1; i++)
             {
-                Vector3 l0 = top[i], l1 = top[i + 1], r0 = top[Right(i)], r1 = top[Right(i + 1)];
-                Vector3 s0 = spineTop[i], s1 = spineTop[i + 1];
-                cap.TriFacing(l0, l1, s1, Vector3.up);
-                cap.TriFacing(l0, s1, s0, Vector3.up);
-                cap.TriFacing(s0, s1, r1, Vector3.up);
-                cap.TriFacing(s0, r1, r0, Vector3.up);
+                Vector3 l0 = ring[last, i], l1 = ring[last, i + 1], r0 = ring[last, Right(i)], r1 = ring[last, Right(i + 1)], s0 = spineTop[i], s1 = spineTop[i + 1];
+                body.FlatFacing(l0, l1, s1, cap, cap, cap, Vector3.up);
+                body.FlatFacing(l0, s1, s0, cap, cap, cap, Vector3.up);
+                body.FlatFacing(s0, s1, r1, cap, cap, cap, Vector3.up);
+                body.FlatFacing(s0, r1, r0, cap, cap, cap, Vector3.up);
             }
-            // End cap fan: left end -> cap points -> right end.
-            Vector3 prev = top[n - 1];
+            Vector3 prev = ring[last, n - 1];
             for (int k = 0; k <= capPts; k++)
             {
-                Vector3 next = k < capPts ? top[n + k] : top[Right(n - 1)];
-                cap.TriFacing(spineTop[n - 1], prev, next, Vector3.up);
+                Vector3 next = k < capPts ? ring[last, n + k] : ring[last, Right(n - 1)];
+                body.FlatFacing(spineTop[n - 1], prev, next, cap, cap, cap, Vector3.up);
                 prev = next;
             }
-            // Start cap fan: right start -> cap points -> left start.
-            prev = top[Right(0)];
+            prev = ring[last, Right(0)];
             for (int k = 0; k <= capPts; k++)
             {
-                Vector3 next = k < capPts ? top[2 * n + capPts + k] : top[0];
-                cap.TriFacing(spineTop[0], prev, next, Vector3.up);
+                Vector3 next = k < capPts ? ring[last, 2 * n + capPts + k] : ring[last, 0];
+                body.FlatFacing(spineTop[0], prev, next, cap, cap, cap, Vector3.up);
                 prev = next;
             }
+            Mesh wallMesh = SaveMesh("Cliff_" + wallMeshIndex++, body.ToMesh());
+            GameObject go = NewMeshObject("Cliff", parent, wallMesh, mat.rock);
 
-            Mesh wallMesh = SaveMesh("Cliff_" + wallMeshIndex++, FlatBuilder.Combine(sides, cap));
-            var go = NewMeshObject("Cliff", parent, wallMesh, null);
-            go.GetComponent<MeshRenderer>().sharedMaterials = new[] { mat.cliff, mat.mossTop };
-
-            // Overgrowth on top: a few small pines and grass tufts.
-            int treeCount = Mathf.Max(1, n / 7);
-            for (int k = 0; k < treeCount; k++)
+            // Boulders leaning against the body all the way round break up its outline.
+            float walked = 0.5f;
+            for (int i = 0; i < m; i++)
             {
-                int i = Mathf.Clamp(Mathf.RoundToInt((k + 0.5f) / treeCount * (n - 1)), 0, n - 1);
-                Vector2 side = new Vector2(-dirs[i].y, dirs[i].x) * Rand(rng, -half[i] * 0.4f, half[i] * 0.4f);
-                Vector2 p = spine[i] + side;
-                var tree = NewMeshObject("TopPine", go.transform, mesh.tree, null);
-                tree.GetComponent<MeshRenderer>().sharedMaterials = new[] { mat.bark, rng.NextDouble() < 0.5 ? mat.leaves : mat.leavesDark };
-                tree.transform.localPosition = new Vector3(p.x, 1.65f, p.y);
-                tree.transform.localRotation = Quaternion.Euler(0f, Rand(rng, 0f, 360f), 0f);
-                tree.transform.localScale = Vector3.one * Rand(rng, 0.5f, 0.72f);
+                walked += (outline[(i + 1) % m] - outline[i]).magnitude;
+                if (walked < 0.62f) continue;
+                walked = Rand(rng, -0.25f, 0.1f);
+                float size = Rand(rng, 0.95f, 1.45f);
+                Vector2 q = outline[i] - outward[i] * (size * 0.62f - 0.40f);
+                GameObject rock = NewMeshObject("Boulder", go.transform, mesh.rocks[rng.Next(mesh.rocks.Length)], mat.rock);
+                rock.transform.localPosition = new Vector3(q.x, -0.1f, q.y);
+                rock.transform.localRotation = Quaternion.Euler(Rand(rng, -9f, 9f), Rand(rng, 0f, 360f), Rand(rng, -9f, 9f));
+                rock.transform.localScale = new Vector3(size, size * Rand(rng, 0.9f, 1.75f), size);
             }
-            for (int k = 0; k < n; k++)
+
+            // Overgrowth on top: rocks poking out, bushes, a few small trees and grass.
+            for (int k = 0; k < n; k += 2)
             {
-                Vector2 side = new Vector2(-dirs[k].y, dirs[k].x) * Rand(rng, -half[k] * 0.6f, half[k] * 0.6f);
-                Vector2 p = spine[k] + side;
-                PlaceGrass(go.transform, mesh.grass, mat.grass, new Vector3(p.x, 1.6f, p.y), rng, 0.6f);
+                Vector2 across = new Vector2(-dirs[k].y, dirs[k].x);
+                Vector2 q = spine[k] + across * Rand(rng, -half[k] * 0.55f, half[k] * 0.55f);
+                double roll = rng.NextDouble();
+                if (roll < 0.26)
+                {
+                    GameObject rock = NewMeshObject("TopRock", go.transform, mesh.rocks[rng.Next(mesh.rocks.Length)], mat.rock);
+                    rock.transform.localPosition = new Vector3(q.x, 1.35f, q.y);
+                    rock.transform.localRotation = Quaternion.Euler(Rand(rng, -15f, 15f), Rand(rng, 0f, 360f), Rand(rng, -15f, 15f));
+                    rock.transform.localScale = Vector3.one * Rand(rng, 0.8f, 1.35f);
+                }
+                else if (roll < 0.66) PlaceTree(go.transform, mesh.bushes[rng.Next(mesh.bushes.Length)], mat.foliage, q, rng, Rand(rng, 0.8f, 1.25f), 1.55f);
+                else if (roll < 0.80 && maxHalfWidth > 1f) PlaceTree(go.transform, mesh.conifers[rng.Next(mesh.conifers.Length)], mat.foliage, q, rng, Rand(rng, 0.42f, 0.6f), 1.55f);
+                q = spine[k] - across * Rand(rng, -half[k] * 0.7f, half[k] * 0.7f);
+                PlaceGrass(go.transform, mesh.tufts[rng.Next(mesh.tufts.Length)], mat.grass, new Vector3(q.x, 1.58f, q.y), rng, 1.1f);
             }
 
             // Collision follows the foot of the cliff.
@@ -624,31 +683,29 @@ namespace MobaTrainer.EditorTools
 
         private static EnvMaterials BuildEnvMaterials()
         {
-            Shader lit = FindShader("Universal Render Pipeline/Lit");
             Shader glow = FindShader("MobaTrainer/ParticleGlow");
             var m = new EnvMaterials
             {
-                stone = LitMat("EnvStone", lit, 0xA3A7A4, 0.12f),
-                stoneDark = LitMat("EnvStoneDark", lit, 0x7C827F, 0.1f),
-                metal = LitMat("EnvMetal", lit, 0x2E2A27, 0.35f),
-                bark = LitMat("EnvBark", lit, 0x5C4330, 0.05f),
-                leaves = LitMat("EnvLeaves", lit, 0x4F8A3C, 0.08f),
-                leavesDark = LitMat("EnvLeavesDark", lit, 0x3B7035, 0.08f),
-                grass = LitMat("EnvGrass", lit, 0x7DAA45, 0.05f),
+                rock = EnvMat("EnvRock", 0x8E9290, 0.85f, 0f, 0.38f, 0.45f, 1.3f),
+                ruin = EnvMat("EnvRuin", 0xA9A596, 0.35f, 0f, 0.30f, 0.40f, 1.0f),
+                metal = EnvMat("EnvMetal", 0x57504C, 0f, 0f, 0.35f, 0f, 1f, 0.2f, 0.5f),
+                foliage = EnvMat("EnvFoliage", 0xFFFFFF, 0f, 0.10f, 0.28f, 0.30f, 1.4f, 0.45f, 0.10f, true),
+                grass = EnvMat("EnvGrass", 0xFFFFFF, 0f, 0.16f, 0.25f, 0.30f, 0.35f, 0.6f, 0f, true),
+                coal = EnvMat("EnvCoal", 0x3A1A10, 0f, 0f, 0.6f, 0f),
                 flame = MakeMaterial("EnvFlame", glow),
+                fire = MakeMaterial("EnvFire", FindShader("MobaTrainer/SpellFx")),
                 floorGlow = MakeMaterial("EnvFloorGlow", glow),
-                cliff = LitMat("EnvCliff", lit, 0x6F6B63, 0.08f),
-                mossTop = LitMat("EnvMossTop", lit, 0x4C7A34, 0.05f),
             };
-            m.grass.SetFloat("_Cull", 0f); // blades are single quads seen from both sides
+            m.coal.SetColor("_Emission", new Color(1.5f, 0.32f, 0.05f));
+            m.fire.SetFloat("_Mode", 8f);
+            m.fire.SetFloat("_Intensity", 1.7f);
+            m.fire.SetColor("_Color", Palette.Hex(0xFF8A2A));
+            EditorUtility.SetDirty(m.fire);
             m.flame.SetColor("_Color", new Color(1f, 1f, 1f, 1f));
             m.flame.SetFloat("_Softness", 1.4f);
-            m.floorGlow.SetColor("_Color", Palette.Hex(0xFF8A3A, 0.32f));
-            m.floorGlow.SetFloat("_Softness", 1.6f);
-            foreach (Material x in new[] { m.stone, m.stoneDark, m.metal, m.bark, m.leaves, m.leavesDark, m.grass, m.flame, m.floorGlow, m.cliff, m.mossTop })
-            {
-                EditorUtility.SetDirty(x);
-            }
+            m.floorGlow.SetColor("_Color", Palette.Hex(0xFF8A3A, 0.30f));
+            m.floorGlow.SetFloat("_Softness", 1.8f);
+            foreach (Material x in new[] { m.coal, m.flame, m.floorGlow }) EditorUtility.SetDirty(x);
             return m;
         }
 
@@ -661,19 +718,64 @@ namespace MobaTrainer.EditorTools
             return m;
         }
 
-        // ------------------------------------------------------------------ low-poly meshes
+        // ------------------------------------------------------------------ meshes (see MobaTrainerSetup.EnvArt.cs)
 
         private static EnvMeshes BuildEnvMeshes()
         {
             var rng = new System.Random(7);
-            var m = new EnvMeshes { rocks = new Mesh[4] };
-            for (int i = 0; i < m.rocks.Length; i++) m.rocks[i] = SaveMesh("Rock" + i, RockMesh(rng, 0.09f));
-            m.pillar = SaveMesh("Pillar", PrismMesh(6, 0.5f, 0.42f, 1f, rng, 0.03f));
-            m.cup = SaveMesh("Cup", PrismMesh(8, 0.75f, 1f, 1f, rng, 0f));
-            m.tree = SaveMesh("Pine", PineMesh(rng));
-            m.grass = SaveMesh("GrassClump", GrassMesh(rng));
-            m.glowQuad = SaveMesh("GlowQuad", GlowQuadMesh());
-            return m;
+            Mesh[] Set(string name, int count, System.Func<int, Mesh> make)
+            {
+                var set = new Mesh[count];
+                for (int i = 0; i < count; i++) set[i] = SaveMesh(name + i, make(i));
+                return set;
+            }
+            Color pineDark = Palette.Hex(0x234A3E).linear, pineLight = Palette.Hex(0x6B9A55).linear, tealDark = Palette.Hex(0x1E4848).linear, tealLight = Palette.Hex(0x4F9479).linear;
+            Color leafDark = Palette.Hex(0x2B5236).linear, leafLight = Palette.Hex(0x6F8C46).linear;
+            var stone = new Color(0.98f, 0.97f, 0.94f);
+            return new EnvMeshes
+            {
+                rocks = Set("Rock", 8, i => ChippedRock(rng, 2, 9 + i % 4)),
+                blocks = Set("Block", 3, i => ChippedRock(rng, 3, 5, true)),
+                conifers = Set("Conifer", 4, i => i % 2 == 0 ? ConiferMesh(rng, pineDark, pineLight) : ConiferMesh(rng, tealDark, tealLight)),
+                leafy = Set("Leafy", 3, i => i == 1 ? LeafyTreeMesh(rng, tealDark, Palette.Hex(0x5B8F70).linear) : LeafyTreeMesh(rng, leafDark, leafLight)),
+                bushes = Set("Bush", 3, i => i == 1 ? BushMesh(rng, tealDark, tealLight) : BushMesh(rng, leafDark, leafLight)),
+                brush = Set("Brush", 3, i => BladesMesh(rng, 34, 0.52f, 0.65f, 1.15f, 0.038f, Palette.Hex(0x24402A).linear, Palette.Hex(0x7D9150).linear)),
+                tufts = Set("Tuft", 3, i => BladesMesh(rng, 15, 0.24f, 0.14f, 0.34f, 0.026f, Palette.Hex(0x35522B).linear, Palette.Hex(0x75904A).linear)),
+                flowers = Set("Flowers", 2, i => FlowersMesh(rng, i == 0 ? Palette.Hex(0x9CC7F2).linear : Palette.Hex(0xF2E6C4).linear)),
+                plinth = SaveMesh("Plinth", Lathe(8, rng, 0.02f, stone, new Vector3(0.66f, 0f, 0.7f), new Vector3(0.66f, 0.22f, 1.05f), new Vector3(0.52f, 0.30f, 1.15f), new Vector3(0.42f, 0.38f, 0.75f),
+                    new Vector3(0.38f, 1.02f, 1f), new Vector3(0.52f, 1.14f, 0.85f), new Vector3(0.58f, 1.20f, 1.15f), new Vector3(0.58f, 1.38f, 1.1f), new Vector3(0.50f, 1.44f, 1.2f))),
+                bowl = SaveMesh("Bowl", Lathe(10, rng, 0f, Color.white, new Vector3(0.24f, 0f, 0.6f), new Vector3(0.44f, 0.16f, 0.9f), new Vector3(0.52f, 0.30f, 1.4f), new Vector3(0.44f, 0.30f, 1.3f), new Vector3(0.40f, 0.18f, 0.4f))),
+                coals = SaveMesh("Coals", ChippedCoals(rng)),
+                column = SaveMesh("Column", Lathe(9, rng, 0.05f, stone, new Vector3(0.52f, 0f, 0.6f), new Vector3(0.52f, 0.25f, 1f), new Vector3(0.40f, 0.32f, 0.8f), new Vector3(0.37f, 1.1f, 0.95f), new Vector3(0.36f, 1.7f, 1.05f), new Vector3(0.24f, 1.95f, 1.2f))),
+                upright = SaveMesh("FireQuad", AssetCopy(MeshFactory.UprightQuad())),
+                glowQuad = SaveMesh("GlowQuad", GlowQuadMesh()),
+            };
+        }
+
+        /// <summary>A handful of glowing embers for the brazier bowls (vertex colour drives the glow).</summary>
+        private static Mesh ChippedCoals(System.Random rng)
+        {
+            var b = new PaintBuilder();
+            Ico(1, out List<Vector3> v, out List<int> t);
+            for (int k = 0; k < 9; k++)
+            {
+                float a = k * 2.4f, r = k == 0 ? 0f : Rand(rng, 0.16f, 0.32f), s = Rand(rng, 0.10f, 0.16f), heat = Rand(rng, 0.25f, 1.25f);
+                var at = new Vector3(Mathf.Cos(a) * r, Rand(rng, -0.03f, 0.05f), Mathf.Sin(a) * r);
+                for (int i = 0; i < t.Count; i += 3)
+                {
+                    Color c = Shade(Color.white, heat * Rand(rng, 0.7f, 1.2f));
+                    b.Flat(at + v[t[i]] * s, at + v[t[i + 1]] * s, at + v[t[i + 2]] * s, c, c, c);
+                }
+            }
+            return b.ToMesh();
+        }
+
+        /// <summary>Runtime meshes are cached and never saved; assets need their own copy.</summary>
+        private static Mesh AssetCopy(Mesh mesh)
+        {
+            Mesh copy = Object.Instantiate(mesh);
+            copy.hideFlags = HideFlags.None;
+            return copy;
         }
 
         private static Mesh SaveMesh(string name, Mesh mesh)
@@ -686,111 +788,6 @@ namespace MobaTrainer.EditorTools
             return mesh;
         }
 
-        /// <summary>Unit box (base at y=0) with jittered corners, flat shaded.</summary>
-        private static Mesh RockMesh(System.Random rng, float jitter)
-        {
-            var c = new Vector3[8];
-            for (int i = 0; i < 8; i++)
-            {
-                float x = (i & 1) == 0 ? -0.5f : 0.5f;
-                float y = (i & 2) == 0 ? 0f : 1f;
-                float z = (i & 4) == 0 ? -0.5f : 0.5f;
-                c[i] = new Vector3(x + Rand(rng, -jitter, jitter), y + (y > 0f ? Rand(rng, -jitter, jitter) : 0f), z + Rand(rng, -jitter, jitter));
-                if (y > 0f) { c[i].x *= 0.9f; c[i].z *= 0.9f; }
-            }
-            int[][] faces =
-            {
-                new[] { 0, 2, 3, 1 }, new[] { 4, 5, 7, 6 }, // -z, +z
-                new[] { 0, 4, 6, 2 }, new[] { 1, 3, 7, 5 }, // -x, +x
-                new[] { 2, 6, 7, 3 },                        // top
-            };
-            var b = new FlatBuilder();
-            foreach (int[] f in faces) b.Quad(c[f[0]], c[f[1]], c[f[2]], c[f[3]]);
-            return b.ToMesh();
-        }
-
-        /// <summary>Tapered prism, base at y=0, height 1.</summary>
-        private static Mesh PrismMesh(int sides, float bottomR, float topR, float height, System.Random rng, float jitter)
-        {
-            var b = new FlatBuilder();
-            var bot = new Vector3[sides];
-            var top = new Vector3[sides];
-            for (int i = 0; i < sides; i++)
-            {
-                float a = i / (float)sides * Mathf.PI * 2f;
-                float j = 1f + Rand(rng, -jitter, jitter);
-                bot[i] = new Vector3(Mathf.Cos(a) * bottomR * j, 0f, Mathf.Sin(a) * bottomR * j);
-                top[i] = new Vector3(Mathf.Cos(a) * topR * j, height, Mathf.Sin(a) * topR * j);
-            }
-            var topCenter = new Vector3(0f, height, 0f);
-            for (int i = 0; i < sides; i++)
-            {
-                int n = (i + 1) % sides;
-                b.Quad(bot[i], top[i], top[n], bot[n]);
-                b.Tri(topCenter, top[n], top[i]);
-            }
-            return b.ToMesh();
-        }
-
-        /// <summary>Low-poly pine: hexagonal trunk + four stacked cones. Submesh 0 = bark, 1 = leaves.</summary>
-        private static Mesh PineMesh(System.Random rng)
-        {
-            var trunk = new FlatBuilder();
-            var leaves = new FlatBuilder();
-
-            const int trunkSides = 6;
-            for (int i = 0; i < trunkSides; i++)
-            {
-                float a0 = i / (float)trunkSides * Mathf.PI * 2f, a1 = (i + 1) / (float)trunkSides * Mathf.PI * 2f;
-                var p0 = new Vector3(Mathf.Cos(a0) * 0.2f, 0f, Mathf.Sin(a0) * 0.2f);
-                var p1 = new Vector3(Mathf.Cos(a1) * 0.2f, 0f, Mathf.Sin(a1) * 0.2f);
-                trunk.Quad(p0, p0 * 0.8f + Vector3.up, p1 * 0.8f + Vector3.up, p1);
-            }
-
-            float[] radius = { 1.35f, 1.1f, 0.82f, 0.5f };
-            float[] baseY = { 0.7f, 1.45f, 2.15f, 2.8f };
-            float[] height = { 1.35f, 1.2f, 1.05f, 0.9f };
-            const int sides = 7;
-            for (int k = 0; k < radius.Length; k++)
-            {
-                var apex = new Vector3(Rand(rng, -0.04f, 0.04f), baseY[k] + height[k], Rand(rng, -0.04f, 0.04f));
-                var ring = new Vector3[sides];
-                float offset = Rand(rng, 0f, 1f);
-                for (int i = 0; i < sides; i++)
-                {
-                    float a = (i + offset) / sides * Mathf.PI * 2f;
-                    float r = radius[k] * Rand(rng, 0.88f, 1.08f);
-                    ring[i] = new Vector3(Mathf.Cos(a) * r, baseY[k] + Rand(rng, -0.08f, 0.05f), Mathf.Sin(a) * r);
-                }
-                var under = new Vector3(0f, baseY[k] + 0.18f, 0f);
-                for (int i = 0; i < sides; i++)
-                {
-                    int n = (i + 1) % sides;
-                    leaves.Tri(ring[i], apex, ring[n]);
-                    leaves.Tri(ring[n], under, ring[i]);
-                }
-            }
-            return FlatBuilder.Combine(trunk, leaves);
-        }
-
-        /// <summary>A tuft of blades. Normals point up so both sides light like the ground.</summary>
-        private static Mesh GrassMesh(System.Random rng)
-        {
-            var b = new FlatBuilder { upNormals = true };
-            for (int i = 0; i < 11; i++)
-            {
-                float ang = Rand(rng, 0f, Mathf.PI * 2f);
-                float r = Rand(rng, 0f, 0.3f);
-                var root = new Vector3(Mathf.Cos(ang) * r, 0f, Mathf.Sin(ang) * r);
-                float yaw = Rand(rng, 0f, Mathf.PI * 2f);
-                var side = new Vector3(Mathf.Cos(yaw), 0f, Mathf.Sin(yaw)) * Rand(rng, 0.05f, 0.08f);
-                var lean = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * Rand(rng, 0.05f, 0.22f);
-                var tip = root + lean + Vector3.up * Rand(rng, 0.4f, 0.75f);
-                b.Tri(root - side, tip, root + side);
-            }
-            return b.ToMesh();
-        }
-
         private static Mesh GlowQuadMesh()
         {
             var mesh = new Mesh();
@@ -800,70 +797,6 @@ namespace MobaTrainer.EditorTools
             mesh.SetNormals(new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up });
             mesh.SetTriangles(new[] { 0, 2, 1, 2, 3, 1 }, 0);
             return mesh;
-        }
-
-        /// <summary>Accumulates unshared triangles so every face gets its own flat normal.</summary>
-        private class FlatBuilder
-        {
-            public readonly List<Vector3> v = new List<Vector3>();
-            public readonly List<Vector3> n = new List<Vector3>();
-            public bool upNormals;
-
-            public void Tri(Vector3 a, Vector3 b, Vector3 c)
-            {
-                Vector3 normal = upNormals ? Vector3.up : Vector3.Cross(b - a, c - a).normalized;
-                v.Add(a); v.Add(b); v.Add(c);
-                n.Add(normal); n.Add(normal); n.Add(normal);
-            }
-
-            /// <summary>Triangle whose winding is flipped if needed so its normal faces <paramref name="facing"/>.</summary>
-            public void TriFacing(Vector3 a, Vector3 b, Vector3 c, Vector3 facing)
-            {
-                Vector3 nrm = Vector3.Cross(b - a, c - a);
-                if (nrm.sqrMagnitude < 1e-10f) return;
-                if (Vector3.Dot(nrm, facing) < 0f) Tri(a, c, b);
-                else Tri(a, b, c);
-            }
-
-            public void QuadFacing(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 facing)
-            {
-                TriFacing(a, b, c, facing);
-                TriFacing(a, c, d, facing);
-            }
-
-            /// <summary>Quad a-b-c-d in clockwise order seen from outside.</summary>
-            public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-            {
-                Tri(a, b, c);
-                Tri(a, c, d);
-            }
-
-            public Mesh ToMesh()
-            {
-                var mesh = new Mesh();
-                mesh.SetVertices(v);
-                mesh.SetNormals(n);
-                var tris = new int[v.Count];
-                for (int i = 0; i < tris.Length; i++) tris[i] = i;
-                mesh.SetTriangles(tris, 0);
-                return mesh;
-            }
-
-            public static Mesh Combine(FlatBuilder a, FlatBuilder b)
-            {
-                var mesh = new Mesh { subMeshCount = 2 };
-                var verts = new List<Vector3>(a.v); verts.AddRange(b.v);
-                var norms = new List<Vector3>(a.n); norms.AddRange(b.n);
-                mesh.SetVertices(verts);
-                mesh.SetNormals(norms);
-                var t0 = new int[a.v.Count];
-                for (int i = 0; i < t0.Length; i++) t0[i] = i;
-                var t1 = new int[b.v.Count];
-                for (int i = 0; i < t1.Length; i++) t1[i] = a.v.Count + i;
-                mesh.SetTriangles(t0, 0);
-                mesh.SetTriangles(t1, 1);
-                return mesh;
-            }
         }
     }
 }
