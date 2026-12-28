@@ -1,0 +1,191 @@
+using System.Collections.Generic;
+using MobaTrainer.Gameplay;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace MobaTrainer.EditorTools
+{
+    /// <summary>
+    /// The heroes modelled and animated in Blender (sources: Design Preview/Heroes). Each is one rigged FBX with a clip
+    /// per action and one baked atlas. Builds the Animator controller (whole body + upper body) and the
+    /// <see cref="HeroAnimator"/>. Returns null when the files are missing.
+    /// </summary>
+    public static partial class MobaTrainerSetup
+    {
+        private const string HeroArtDir = ArtDir + "/Characters/";
+        /// <summary>Height of the heroes in Blender; they are scaled to <see cref="HeroHeight"/>.</summary>
+        private const float BlenderHeroHeight = 2f;
+
+        /// <summary>Frame (30 fps) on which the shot or spell of a clip leaves the hand.</summary>
+        private static readonly Dictionary<string, int> HitFrames = new Dictionary<string, int>
+        {
+            { "Attack", 6 }, { "LongShot", 10 }, { "Shackle", 7 }, { "FanFire", 6 }, { "Sentry", 8 },
+            { "Bolt", 7 }, { "Wave", 8 }, { "Shift", 7 }, { "Beam", 16 }, { "RuneBlast", 8 }, { "ShockOrb", 8 },
+        };
+
+        private static bool IsLoop(string clip) => clip == "Idle" || clip == "Walk" || clip == "Barrage" || clip == "Charge";
+
+        private static ModelImporter ImportModel(string path, bool animated)
+        {
+            var importer = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (importer == null) return null;
+            bool dirty = false;
+            var type = animated ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            if (importer.animationType != type) { importer.animationType = type; dirty = true; }
+            if (importer.materialImportMode != ModelImporterMaterialImportMode.None) { importer.materialImportMode = ModelImporterMaterialImportMode.None; dirty = true; }
+            if (!importer.bakeAxisConversion) { importer.bakeAxisConversion = true; dirty = true; }
+            if (animated)
+            {
+                ModelImporterClipAnimation[] clips = importer.clipAnimations;
+                if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;
+                foreach (ModelImporterClipAnimation c in clips)
+                {
+                    string want = c.takeName.Substring(c.takeName.LastIndexOf('|') + 1);
+                    if (c.name == want && c.loopTime == IsLoop(want)) continue;
+                    c.name = want;
+                    c.loopTime = IsLoop(want);
+                    dirty = true;
+                }
+                if (dirty) importer.clipAnimations = clips;
+            }
+            if (dirty) importer.SaveAndReimport();
+            return importer;
+        }
+
+        /// <summary>URP Lit material from a baked atlas: BaseColor, MetallicSmoothness, Emission.</summary>
+        private static Material AtlasMaterial(string name, string dir, string baseFile, string maps, float glow)
+        {
+            Texture2D Tex(string file, bool linear)
+            {
+                var imp = AssetImporter.GetAtPath(dir + file) as TextureImporter;
+                if (imp != null && linear && imp.sRGBTexture) { imp.sRGBTexture = false; imp.SaveAndReimport(); }
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(dir + file);
+            }
+            Material mat = MakeMaterial(name, FindShader("Universal Render Pipeline/Lit"));
+            mat.SetTexture("_BaseMap", Tex(baseFile, false));
+            mat.SetColor("_BaseColor", Color.white);
+            mat.SetTexture("_MetallicGlossMap", Tex(maps + "_MetallicSmoothness.png", true));
+            mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            mat.SetFloat("_Smoothness", 0.85f);
+            mat.SetTexture("_EmissionMap", Tex(maps + "_Emission.png", false));
+            mat.SetColor("_EmissionColor", Color.white * glow);
+            mat.EnableKeyword("_EMISSION");
+            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <param name="hero">Folder and file name under Art/Characters.</param>
+        /// <param name="skin">Base colour texture without its ending; null = the hero's own.</param>
+        private static CharacterBuild BuildBlenderHero(Transform parent, string hero, float blenderWalkSpeed, string[] slotClips, string skin = null)
+        {
+            string dir = HeroArtDir + hero + "/", fbx = dir + hero + ".fbx";
+            if (ImportModel(fbx, true) == null) return null;
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var clips = new Dictionary<string, AnimationClip>();
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(fbx))
+                if (o is AnimationClip c && !c.name.StartsWith("__preview__")) clips[c.name] = c;
+            if (asset == null || !clips.ContainsKey("Idle") || !clips.ContainsKey("Walk") || !clips.ContainsKey("Attack"))
+            {
+                Debug.LogWarning($"[MOBA Trainer] {fbx} has no Idle/Walk/Attack clips: using the simple model.");
+                return null;
+            }
+
+            string look = skin ?? hero;
+            var model = new GameObject(look + "Model").transform;
+            model.SetParent(parent, false);
+            var inst = (GameObject)Object.Instantiate(asset);
+            inst.name = hero;
+            inst.transform.SetParent(model, false);
+            float scale = HeroHeight / BlenderHeroHeight;
+            inst.transform.localScale *= scale;
+            // Face +Z: in the attack clip the right hand points forward.
+            clips["Attack"].SampleAnimation(inst, 0.2f);
+            Transform hips = FindDeep(inst.transform, "Hips"), hand = FindDeep(inst.transform, "Hand.R");
+            if (hips != null && hand != null && model.InverseTransformPoint(hand.position).z < model.InverseTransformPoint(hips.position).z)
+                inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * inst.transform.localRotation;
+            clips["Idle"].SampleAnimation(inst, 0f);
+
+            Material mat = AtlasMaterial("Hero" + look, dir, look + "_BaseColor.png", hero, 1.8f);
+            var renderers = inst.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            foreach (SkinnedMeshRenderer r in renderers)
+            {
+                r.sharedMaterial = mat;
+                // Generous fixed bounds (staff, coat tails, falling over) instead of measuring the mesh every frame.
+                r.updateWhenOffscreen = false;
+                r.localBounds = new Bounds(r.localBounds.center, Vector3.one * (r.localBounds.size.magnitude * 1.3f));
+                r.shadowCastingMode = ShadowCastingMode.On;
+            }
+
+            if (!inst.TryGetComponent(out Animator animator)) animator = inst.AddComponent<Animator>();
+            animator.runtimeAnimatorController = HeroController(look, inst, clips);   // one per look: rebuilding a shared one would unplug the first
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+            var driver = model.gameObject.AddComponent<HeroAnimator>();
+            driver.animator = animator;
+            driver.walkClipSpeed = blenderWalkSpeed * scale;
+            driver.slotClips = slotClips;
+            var list = new List<HeroAnimator.Clip>();
+            foreach (AnimationClip c in clips.Values)
+                if (c.name != "Idle" && c.name != "Walk")
+                    list.Add(new HeroAnimator.Clip { name = c.name, length = c.length, hit = HitFrames.TryGetValue(c.name, out int f) ? f / 30f : 0f });
+            driver.clips = list.ToArray();
+            return new CharacterBuild { model = model, animator = null, flashRenderers = System.Array.ConvertAll(renderers, r => (Renderer)r) };
+        }
+
+        /// <summary>Layer 0 plays every clip on the whole body, layer 1 repeats the actions from the spine up.</summary>
+        private static AnimatorController HeroController(string look, GameObject inst, Dictionary<string, AnimationClip> clips)
+        {
+            string path = GenDir + "/Hero" + look + ".controller", maskPath = GenDir + "/Hero" + look + "Upper.mask";
+            var mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(maskPath);
+            if (mask == null) { mask = new AvatarMask(); AssetDatabase.CreateAsset(mask, maskPath); }
+            Transform[] all = inst.GetComponentsInChildren<Transform>(true);
+            mask.transformCount = all.Length;
+            for (int i = 0; i < all.Length; i++)
+            {
+                string p = AnimationUtility.CalculateTransformPath(all[i], inst.transform);
+                mask.SetTransformPath(i, p);
+                mask.SetTransformActive(i, p.Contains("/Spine") || p.Contains("/Float"));
+            }
+            EditorUtility.SetDirty(mask);
+
+            if (AssetDatabase.LoadAssetAtPath<Object>(path) != null) AssetDatabase.DeleteAsset(path);
+            var ctrl = AnimatorController.CreateAnimatorControllerAtPath(path);
+            ctrl.AddParameter(new AnimatorControllerParameter { name = HeroAnimator.WalkSpeed, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            ctrl.AddParameter(new AnimatorControllerParameter { name = HeroAnimator.ActionSpeed, type = AnimatorControllerParameterType.Float, defaultFloat = 1f });
+            ctrl.AddLayer("Upper");
+            AnimatorControllerLayer[] layers = ctrl.layers;
+            layers[1].avatarMask = mask;
+            layers[1].defaultWeight = 0f;
+            ctrl.layers = layers;
+            for (int layer = 0; layer < 2; layer++)
+            {
+                AnimatorStateMachine sm = ctrl.layers[layer].stateMachine;
+                foreach (KeyValuePair<string, AnimationClip> c in clips)
+                {
+                    bool action = c.Key != "Idle" && c.Key != "Walk";
+                    if (layer == 1 && c.Key == "Walk") continue;
+                    AnimatorState s = sm.AddState(c.Key);
+                    s.motion = c.Value;
+                    if (action || c.Key == "Walk")
+                    {
+                        s.speedParameterActive = true;
+                        s.speedParameter = action ? HeroAnimator.ActionSpeed : HeroAnimator.WalkSpeed;
+                    }
+                    if (c.Key == "Idle") sm.defaultState = s;
+                }
+            }
+            EditorUtility.SetDirty(ctrl);
+            return ctrl;
+        }
+
+        private static Transform FindDeep(Transform root, string name)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) if (t.name == name) return t;
+            return null;
+        }
+    }
+}

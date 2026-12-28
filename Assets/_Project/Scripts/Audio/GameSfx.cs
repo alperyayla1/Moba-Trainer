@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MobaTrainer.Audio
 {
     /// <summary>
-    /// Gameplay sounds (our own synthesized clips in Resources/SFX): your casts, enemy casts,
+    /// Gameplay sounds (clips in Resources/SFX; hero skills are made with ElevenLabs): your casts, enemy casts,
     /// beams and pillars, getting hit. No death sounds except the Extreme Survivor boss.
     /// Volume follows Settings (master × effects). Created automatically, nothing to place in the scene.
     /// </summary>
@@ -51,7 +51,7 @@ namespace MobaTrainer.Audio
         {
             player = FindFirstObjectByType<PlayerController>();
             if (player == null || player.Abilities == null) return;
-            // Q/W/E cast sounds + Blink whoosh (CC0 Kenney sources, reworked into spell sounds).
+            // Q/W/E cast sounds + Blink (ElevenLabs, see Sound/SFX_Variants/ElevenLabs).
             player.Abilities.ChargeStarted += (slot, ability) =>
             {
                 if (ability != null && !string.IsNullOrEmpty(ability.chargeSound)) Play(ability.chargeSound, 0.7f);

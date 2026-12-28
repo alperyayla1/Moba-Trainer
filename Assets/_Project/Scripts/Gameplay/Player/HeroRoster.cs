@@ -18,9 +18,8 @@ namespace MobaTrainer.Gameplay
             public string displayName = "Hero";
             public GameObject model;
             public Renderer[] flashRenderers;
+            [Tooltip("E may be empty (Armorer): the hero has none and its HUD slot is hidden.")]
             public AbilityDefinition q, w, e;
-            [Tooltip("Optional R (empty = the hero has none and the slot is hidden).")]
-            public AbilityDefinition r;
             [Tooltip("Uses the five-weapon ArsenalKit (Armorer).")]
             public bool arsenal;
 
@@ -104,9 +103,7 @@ namespace MobaTrainer.Gameplay
             Hero h = heroes[index];
             if (abilities.slots.Length > 0 && h.q != null) abilities.slots[0].ability = h.q;
             if (abilities.slots.Length > 1 && h.w != null) abilities.slots[1].ability = h.w;
-            if (abilities.slots.Length > 2 && h.e != null) abilities.slots[2].ability = h.e;
-            foreach (PlayerAbilities.Slot s in abilities.slots)
-                if (s.action == Input.GameAction.AbilityR) { s.ability = h.r; s.cooldown = 0f; }
+            if (abilities.slots.Length > 2) abilities.slots[2].ability = h.e;
             abilities.CancelAiming();
             if (unit != null && h.flashRenderers != null && h.flashRenderers.Length > 0) unit.SetFlashRenderers(h.flashRenderers);
             ApplyStats(h);

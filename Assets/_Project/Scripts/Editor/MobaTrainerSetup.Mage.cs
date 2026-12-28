@@ -12,6 +12,7 @@ namespace MobaTrainer.EditorTools
     /// staff with a teal crystal in the right hand, two rune stones floating behind the head, a book
     /// at the belt. Same primitive style and joint rig as the Wayfarer, plus a StaffGrip pivot that
     /// CharacterAnimator uses for the staff poses (hold / channel / cast).
+    /// Only used when Arcanist.fbx (MobaTrainerSetup.Heroes.cs) is missing.
     /// Designed in Blender from the Wayfarer's own primitives (spec: mage_spec.json, Codex study).
     /// </summary>
     public static partial class MobaTrainerSetup

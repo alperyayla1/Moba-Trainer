@@ -55,6 +55,8 @@ namespace MobaTrainer.Gameplay
         public bool Holding { get; private set; }
         public float WindupTime => windupFraction / Mathf.Max(0.01f, attacksPerSecond);
         public float Interval => 1f / Mathf.Max(0.01f, attacksPerSecond);
+        /// <summary>Length of the current (or last) windup; kits may change it per shot.</summary>
+        public float WindupTotal => windupTotal;
         public float WindupProgress => CurrentState == State.Windup ? 1f - windupRemaining / Mathf.Max(0.0001f, windupTotal) : 0f;
 
         /// <summary>Set by HeroRoster / ArsenalKit for heroes with their own attack rules, else null.</summary>

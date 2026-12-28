@@ -17,7 +17,6 @@ namespace MobaTrainer.Gameplay
         Shackle = 9,          // roots every enemy carrying the weight debuff, any distance
         Sentry = 10,          // turret at the target point that copies the off-hand weapon
         WeaponSwap = 11,      // swaps the two hands, never interrupts anything
-        WeaponRack = 12,      // no effect: the slot shows the next weapon
     }
 
     /// <summary>Data for one player ability. Generic names only — no names from existing games.</summary>

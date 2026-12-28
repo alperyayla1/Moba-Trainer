@@ -8,7 +8,7 @@ namespace MobaTrainer.EditorTools
     /// <summary>
     /// Anime-style Wayfarer (experimental): rigged FBX with Idle / Walk / Cast takes, one painted atlas
     /// material (BaseColor, Normal, MetallicSmoothness, Emission for the arcane gauntlet). Driven by
-    /// <see cref="HeroAnimDriver"/>. The primitive Wayfarer stays in the roster as the classic look.
+    /// <see cref="HeroAnimDriver"/>. Only used when Wayfarer.fbx (MobaTrainerSetup.Heroes.cs) is missing.
     /// Returns null when the files are missing (the classic model is used instead).
     /// </summary>
     public static partial class MobaTrainerSetup

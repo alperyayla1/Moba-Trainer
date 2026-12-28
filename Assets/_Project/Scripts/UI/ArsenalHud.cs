@@ -20,7 +20,7 @@ namespace MobaTrainer.UI
         private readonly Image[] rack = new Image[D.Count - 2];
         private TextMeshProUGUI discs, combo;
         private int shownDiscs = -1;
-        private float comboTimer, rackPulse;
+        private float comboTimer;
 
         private class Hand
         {
@@ -42,7 +42,7 @@ namespace MobaTrainer.UI
         private void Build(UITheme theme, Transform root)
         {
             Image plate = UIFactory.Rounded(theme, root, "Weapons", Palette.BgElevated.WithAlpha(0.9f), theme.radiusPanel);
-            UIFactory.Place(plate.rectTransform, UIFactory.BottomCenter, UIFactory.BottomRight, new Vector2(-216f, 28f), new Vector2(286f, 80f));
+            UIFactory.Place(plate.rectTransform, UIFactory.BottomCenter, UIFactory.BottomRight, new Vector2(-148f, 28f), new Vector2(286f, 80f));
             UIFactory.Outline(theme, plate.transform, Palette.Border, theme.radiusPanel);
             panel = plate.gameObject;
             hands[0] = BuildHand(theme, plate.transform, "Main", 10f, 92f, theme.sizeTitle);
@@ -57,7 +57,6 @@ namespace MobaTrainer.UI
             combo = Label(theme, root, "Combo", theme.sizeHeading, new Vector2(0f, 196f), Palette.Highlight);
 
             kit.HandsChanged += Refresh;
-            kit.NextShown += () => rackPulse = 0.5f;
             kit.ComboLanded += name => { combo.text = name.ToUpperInvariant(); comboTimer = 1.6f; };
             Refresh();
         }
@@ -126,8 +125,6 @@ namespace MobaTrainer.UI
                 combo.alpha = Mathf.Clamp01(comboTimer / 0.4f);
                 if (comboTimer <= 0f) combo.text = string.Empty;
             }
-            rackPulse = Mathf.Max(0f, rackPulse - Time.unscaledDeltaTime);
-            rack[0].rectTransform.localScale = Vector3.one * (1f + Mathf.Sin(rackPulse / 0.5f * Mathf.PI) * 0.6f);
         }
 
         private void Tick(Hand h, ArsenalWeapon w)

@@ -42,7 +42,7 @@ namespace MobaTrainer.EditorTools
             public AbilityDefinition q, w, e, blink;
             public AbilityDefinition mageQ, mageW, mageE;   // Arcanist kit
             public AbilityDefinition[] weapons;                // Armorer: one Q per weapon (ArsenalWeapon order)
-            public AbilityDefinition swap, rack, salvo;
+            public AbilityDefinition swap;
         }
 
         internal class Prefabs
@@ -53,7 +53,7 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <summary>Bump whenever the builder output changes; the editor rebuilds the scene automatically.</summary>
-        public const int SceneVersion = 43;
+        public const int SceneVersion = 47;
         public const string SceneVersionKey = "MobaTrainer.SceneVersion";
 
         [MenuItem("Tools/MOBA Trainer/Build Main Scene", priority = 0)]
@@ -653,8 +653,6 @@ namespace MobaTrainer.EditorTools
 
                 weapons = BuildArmorerSkills(),
                 swap = ArmorerAbility("A_W_Swap", "Swap", AbilityShape.WeaponSwap, 0f, 0.8f, 0f, 0f, 0f, 0f, 0f, "arm_swap", true),
-                rack = ArmorerAbility("A_E_Rack", "Weapon Rack", AbilityShape.WeaponRack, 0f, 0f, 0f, 0f, 0f, 0f, 0f, "", true),
-                salvo = BuildSalvo(),
             };
         }
 

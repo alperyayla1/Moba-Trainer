@@ -131,8 +131,6 @@ namespace MobaTrainer.UI
                 PlayerAbilities.Slot slot = abilities.slots[i];
                 var v = new SlotView { action = slot.action, summoner = slot.action == GameAction.Blink };
                 views[i] = v;
-                // Empty slots are not shown. R is built anyway and hidden: only some heroes have one.
-                if (slot.ability == null && slot.action != GameAction.AbilityR) continue;
 
                 if (v.summoner)
                 {
@@ -143,12 +141,7 @@ namespace MobaTrainer.UI
                 RectTransform root = UIFactory.Rect("Slot_" + slot.action, abilityBar);
                 UIFactory.Layout(root, slotSize, slotSize);
                 v.root = root.gameObject;
-                if (slot.action == GameAction.AbilityR)
-                {
-                    foreach (SlotView e in views)      // shown right after E, before the gap and Blink
-                        if (e != null && e.root != null && e.action == GameAction.AbilityE) root.SetSiblingIndex(e.root.transform.GetSiblingIndex() + 1);
-                    v.root.SetActive(slot.ability != null);
-                }
+                v.root.SetActive(slot.ability != null);   // built for every slot: the next hero may have an ability here
 
                 Image bg = UIFactory.Rounded(theme, root, "Background", v.summoner ? Palette.AccentSoft : Palette.Surface, theme.radiusButton);
                 UIFactory.Stretch(bg.rectTransform);

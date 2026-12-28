@@ -27,7 +27,7 @@ namespace MobaTrainer.Gameplay
         };
 
         // --- ammo ---------------------------------------------------------------
-        public const int MaxCharge = 50, SkillCost = 10, LowCharge = 10;
+        public const int MaxCharge = 20, SkillCost = 10, LowCharge = 5;
         public const float AssembleTime = 1f, FreshSkillCooldown = 1.5f;
 
         // --- attacks ------------------------------------------------------------
@@ -57,14 +57,9 @@ namespace MobaTrainer.Gameplay
         // --- skills -------------------------------------------------------------
         public const float BarrageTime = 1.75f, BarrageMoveSpeed = 1.25f, BarrageRange = 5.5f, BarrageOrderRange = 4.1f, BarrageDamage = 0.235f;
         public const int BarrageShots = 6, BarrageShotsPerBonusAS = 2;
-        public const float ShackleTime = 1f, SalvoShackleTime = 1.35f;
+        public const float ShackleTime = 1f;
         public const float VolleyDelay = 0.25f;
         public const float SentryArm = 0.35f, SentryIdle = 20f, SentryActive = 4f, SentryRange = 5f, SentryAttackSpeed = 0.64f;
-
-        // --- salvo (R) ----------------------------------------------------------
-        public const float SalvoRadius = 3f, SalvoDelay = 0.3f, SalvoMarkBonus = 50f, SalvoHeal = 250f, SalvoSlow = 0.99f;
-        public const float SalvoCinderBlast = 50f, SalvoCinderSplash = 0.80f, SalvoCinderRadius = 4f;
-        public const int SalvoHaloDiscs = 5;
 
         public static float BonusAttackSpeed(float attacksPerSecond) => Mathf.Max(0f, attacksPerSecond / ReferenceAttackSpeed - 1f);
 
@@ -74,19 +69,19 @@ namespace MobaTrainer.Gameplay
             public string name;
             public ArsenalWeapon main;
             public int off;          // -1 = any off-hand
-            public string steps;     // Q W R = keys, A = attack; extra attacks in between are fine
+            public string steps;     // Q W = keys, A = attack; extra attacks in between are fine
         }
 
         /// <summary>Weapon-pair combos the kit recognises (the HUD names them when you finish one).</summary>
         public static readonly Combo[] Combos =
         {
-            new Combo { name = "Ember Draw",    main = ArsenalWeapon.Cinder,    off = (int)ArsenalWeapon.Leech,     steps = "RQWQ" },
+            new Combo { name = "Ember Draw",    main = ArsenalWeapon.Cinder,    off = (int)ArsenalWeapon.Leech,     steps = "QWQ" },
             new Combo { name = "Crowd Lock",    main = ArsenalWeapon.Cinder,    off = (int)ArsenalWeapon.Anchor,    steps = "QWQWA" },
-            new Combo { name = "Sentry Kite",   main = ArsenalWeapon.Halo,      off = (int)ArsenalWeapon.Longsight, steps = "QAWAAAQR" },
-            new Combo { name = "Disc Storm",    main = ArsenalWeapon.Halo,      off = (int)ArsenalWeapon.Leech,     steps = "RWQWA" },
-            new Combo { name = "Falling Chain", main = ArsenalWeapon.Anchor,    off = (int)ArsenalWeapon.Longsight, steps = "RQWQAA" },
+            new Combo { name = "Sentry Kite",   main = ArsenalWeapon.Halo,      off = (int)ArsenalWeapon.Longsight, steps = "QAWAAAQ" },
+            new Combo { name = "Disc Storm",    main = ArsenalWeapon.Halo,      off = (int)ArsenalWeapon.Leech,     steps = "QWQWA" },
+            new Combo { name = "Falling Chain", main = ArsenalWeapon.Anchor,    off = (int)ArsenalWeapon.Longsight, steps = "AQWQAA" },
             new Combo { name = "Long Hook",     main = ArsenalWeapon.Longsight, off = (int)ArsenalWeapon.Anchor,    steps = "QWAQWA" },
-            new Combo { name = "Spotter",       main = ArsenalWeapon.Longsight, off = -1,                           steps = "QRAA" },
+            new Combo { name = "Spotter",       main = ArsenalWeapon.Longsight, off = -1,                           steps = "QAA" },
         };
         public const float ComboStepTime = 4f;
     }

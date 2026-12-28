@@ -351,7 +351,8 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 **Characters:**
 - An original low-poly "Wayfarer": travel coat, scarf, satchel, and a glowing focus stone in the right hand.
 - Player look: blue and gold. Sparring partners: crimson.
-- Animation is fully procedural (`CharacterAnimator`):
+- The heroes have been modelled in Blender since v45 (section 18). Enemies and dummies still use this simple rig.
+- Its animation is fully procedural (`CharacterAnimator`):
   - run cycle driven by real ground speed;
   - idle breathing;
   - attack arm raise during windup, plus recoil;
@@ -432,9 +433,9 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 
 ## 17. The Armorer (2026-12-28): five-weapon marksman
 
-Third hero (Settings > Combat > Champion). An original character: a travelling weaponsmith with an apron, goggles and a tool rack. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+Third hero (Settings > Combat > Champion). An original character: a pale gunslinger with messy black hair, a spiked choker, a black tank top, a black jacket slipped down to the elbows (crimson lining, silver star, red patch), baggy black war cargos, heavy boots and a stepped cleaver on the back (decoration only). Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
 
-**Rotation:** two weapons in hand, three on the rack, 50 charges each. An attack costs 1, Q costs 10 (or whatever is left). An empty weapon goes to the back of the rack; the next one takes its hand, its Q waits 1.5 s and W is blocked for 1 s. Each weapon keeps its own Q cooldown.
+**Rotation:** two weapons in hand, three on the rack, 20 charges each (the reference has 50; shorter here so the rotation comes up more often). An attack costs 1, Q costs 10 (or whatever is left). Only Q and W: no E and no R. An empty weapon goes to the back of the rack; the next one takes its hand, its Q waits 1.5 s and W is blocked for 1 s. Each weapon keeps its own Q cooldown.
 
 | Weapon | Attack | Q |
 |---|---|---|
@@ -444,17 +445,57 @@ Third hero (Settings > Combat > Champion). An original character: a travelling w
 | Cinder | 110%, fan behind the target 81% | Fan Fire: cone, then an off-hand attack at everyone hit |
 | Halo | disc must come back first; catching it resets the attack | Sentry: copies the off-hand. Skills with Halo collect discs (up to 20, 5 s) that raise its damage |
 
-R, Grand Salvo: stops on the first enemy, blast, then the weapon held at the cast attacks everyone caught, with a bonus per weapon.
+**Off-hand effects on the skills:** the off-hand's full on-hit effect comes along on four of the five Qs.
+
+| Off-hand | What it adds to Long Shot's follow-up, Barrage, Fan Fire and Sentry |
+|---|---|
+| Longsight | marks (not on Long Shot: there the main weapon shoots instead) |
+| Leech | heals |
+| Anchor | slows and makes the target shackle-able |
+| Cinder | splash behind the target |
+| Halo | collects discs from skills; the Long Shot follow-up throws a disc that comes back as one too |
+
+Shackle has no off-hand effect, as in the reference.
 
 **Cancel rules (only with this kit, `PlayerAttack.kit`):**
 - A move order cancels a windup, except in its last 1/30 s: then the shot fires and the order runs right after.
 - W interrupts nothing. A swap during a windup keeps the old weapon's shot; a swap during Fan Fire changes the volley.
 - A skill pressed in a windup that can't be cancelled any more is cast right after the shot. Barrage (no cast time) cuts it off.
-- Fan Fire and Grand Salvo leave from where the cast started, Long Shot from where you are at the end (Blink during the cast).
+- Fan Fire leaves from where the cast started, Long Shot from where you are at the end (Blink during the cast).
 - W pressed in the last 0.5 s of its cooldown is queued.
 
-**Tuning:** `ArsenalData.cs` and `BuildArmorerSkills()`. Level 3 values, damage converted like the other heroes, cooldowns x0.4 (R 20 s) except the swap. The drills' 2x attack speed counts as +100% bonus attack speed (8 Barrage shots, faster disc return and Sentry).
+**Tuning:** `ArsenalData.cs` and `BuildArmorerSkills()`. Level 3 values, damage converted like the other heroes, cooldowns x0.4 except the swap. The drills' 2x attack speed counts as +100% bonus attack speed (8 Barrage shots, faster disc return and Sentry).
 
 **Our own calls (no reference number):** fan length and angle behind a Cinder hit, marked-shot speed, Extreme Survivor ratios. Not in: sentry health (nothing here attacks sentries), critical hits, mana.
 
-**Code:** `ArsenalKit` (rules), `ArsenalData` (numbers, names, combos), `ArsenalHud`, `MobaTrainerSetup.Armorer.cs` (model, skills). R is the last ability slot on purpose: slots 0-3 are used by index elsewhere.
+**Sounds:** all hero skill sounds (Wayfarer, Arcanist, Armorer) come from ElevenLabs sound effects v3, softened (highs cut from 4.5 kHz, equal perceived loudness). Prompts and script: `Sound/SFX_Variants/ElevenLabs/generate_elevenlabs.py.txt`. The Arcanist's W thump sits at 0.528 s, when the orb lands.
+
+**Code:** `ArsenalKit` (rules), `ArsenalData` (numbers, names, combos), `ArsenalHud`, `MobaTrainerSetup.Armorer.cs` (weapons in the hands, skills). An empty E slot is built and hidden in the HUD, because the next hero may have one.
+
+## 18. Heroes from Blender (2026-12-28)
+
+All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a blue coat as the second entry), Arcanist and Armorer with five weapons and the sentry. All are original designs.
+
+| Hero | Clips besides Idle, Walk, Attack, Blink, Hit, Death |
+|---|---|
+| Wayfarer | Bolt (Q), Wave (W), Shift (E) |
+| Arcanist | Charge (Q held, loop), Beam (Q released), RuneBlast (W), ShockOrb (E) |
+| Armorer | LongShot, Barrage (loop), Shackle, FanFire, Sentry, Swap |
+
+**Rules of the animation (`HeroAnimator`):**
+- The hit frame of a clip lands exactly when the windup or cast ends, whatever the attack speed.
+- A cancelled attack drops its clip at once. Moving after the shot cuts the follow-through, so orb-walking looks crisp.
+- An upper body layer keeps an action going while the legs run (Barrage, Charge, right after a shot).
+- Walk speed follows the real ground speed, so the planted foot stays where it is.
+- Coat tails, straps, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
+
+**Looks (v47):** semi-realistic proportions instead of toy shapes, for all three heroes. About 170,000 to 187,000 triangles each.
+- Armorer: see section 17.
+- Wayfarer: chestnut hair, golden scarf, long teal coat with gold edging, plated gauntlet and pauldron with focus stones on the right arm, tall boots. The blue entry is the same model with its own texture.
+- Arcanist: old rune scholar with long white hair and beard, indigo robe with gold bands, star-stitched mantle, rune stole, gnarled crystal staff, two floating rune stones.
+
+**How they are built:** `anatomy.py` holds the shared body, heads and hands, sculpted from blended volumes (`sculpt.py`). `outfit.py` puts garments, trims, badges, faces and hair strands on it. Each hero's clothes are in `armorer_shape.py`, `wayfarer_shape.py` and `arcanist_shape.py`, draped with Blender's cloth simulation. `paint.py` paints the colours (shadow, base and light colour per material, chosen by folds, occlusion and height). Simulated cloth is cached in the temp folder, so only changed garments are simulated again. In the clips, robe chains can collide with the legs (`collide` in `Animator`) and cloth rests on the ground instead of sinking into it.
+
+**Changing a hero:** the models are scripts in `Design Preview/Heroes` (`hero_lib.py` is the shared toolkit). `blender -b --factory-startup -P build_armorer.py -- <folder> look` renders pictures, `clips` shows every animation, `export` writes the FBX and textures for `Art/Characters/<Hero>`. If a hit frame or the printed WALKSPEED changes, update `HitFrames` in `MobaTrainerSetup.Heroes.cs` or the walk speed in the builder, then raise `SceneVersion`.
+
+The older models (primitive Arcanist, AnimeHero) only step in when an FBX is missing.

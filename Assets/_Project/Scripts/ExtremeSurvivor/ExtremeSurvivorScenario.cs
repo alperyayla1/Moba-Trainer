@@ -599,7 +599,7 @@ namespace MobaTrainer.ExtremeSurvivor
         protected override void OnAbilityCast(int slot, AbilityDefinition ability, Vector3 point)
         {
             if (IsSkillshot(ability)) record.casts++;
-            if (ability.shape != AbilityShape.WeaponSwap) items?.OnSkillCast(ability.shape != AbilityShape.Blink && slot > 2 ? 0 : slot);   // R counts, a weapon swap doesn't
+            if (ability.shape != AbilityShape.WeaponSwap) items?.OnSkillCast(slot);   // a weapon swap is no skill
         }
 
         protected override void OnSkillshotResolved(AbilityDefinition ability, Unit hit)

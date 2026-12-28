@@ -19,7 +19,7 @@ Made with **Unity 6000.5.4f1** (URP, Input System). All characters, abilities, a
 | Right click | Move / attack |
 | A + Left click | Attack-move |
 | Q / W / E | Bolt / Wave (mark) / Shift |
-| Armorer: Q / W / E / R | Skill of the held weapon / swap hands / shows the next weapon / Grand Salvo |
+| Armorer: Q / W | Skill of the held weapon (10 of its 20 charges) / swap hands. No E, no R |
 | Armorer, Practice Tool: 1 - 5 | Put that weapon in the main hand (Longsight, Leech, Anchor, Cinder, Halo) |
 | D or F | Blink (choose in Settings) |
 | S / H | Stop / Hold |

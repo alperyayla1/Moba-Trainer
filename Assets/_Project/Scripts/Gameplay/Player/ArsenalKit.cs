@@ -9,7 +9,7 @@ using W = MobaTrainer.Gameplay.ArsenalWeapon;
 namespace MobaTrainer.Gameplay
 {
     /// <summary>
-    /// The Armorer: two weapons in hand, three on the rack, 50 charges each.
+    /// The Armorer: two weapons in hand, three on the rack, 20 charges each. Only Q and W: no E, no R.
     /// <list type="bullet">
     /// <item>Attacks use the main weapon (1 charge); Q is the main weapon's skill (10 charges).</item>
     /// <item>W swaps the hands without interrupting anything. An empty weapon goes to the back of the rack and
@@ -25,12 +25,10 @@ namespace MobaTrainer.Gameplay
         [Header("Skills")]
         [Tooltip("Q for each weapon, in ArsenalWeapon order.")]
         public AbilityDefinition[] weaponSkills = new AbilityDefinition[D.Count];
-        public AbilityDefinition salvo;
 
         [Header("Models (ArsenalWeapon order)")]
         public GameObject[] mainModels = new GameObject[0];
         public GameObject[] offModels = new GameObject[0];
-        public CharacterAnimator bodyAnimator;
         [Tooltip("Hidden sentry models in the scene, reused.")]
         public Transform[] sentryModels = new Transform[0];
 
@@ -50,8 +48,6 @@ namespace MobaTrainer.Gameplay
 
         /// <summary>Hands, rack or models changed.</summary>
         public event Action HandsChanged;
-        /// <summary>The weapon rack key was pressed.</summary>
-        public event Action NextShown;
         /// <summary>A known combo was completed: (name).</summary>
         public event Action<string> ComboLanded;
 
@@ -79,7 +75,6 @@ namespace MobaTrainer.Gameplay
         {
             if (skills == null) return;
             skills.AbilityHit -= OnAbilityHit;
-            skills.SkillshotResolved -= OnSkillshotResolved;
         }
 
         /// <summary>Called by HeroRoster when a hero is applied.</summary>
@@ -94,7 +89,7 @@ namespace MobaTrainer.Gameplay
         }
 
         /// <summary>Is this one of the Armorer's abilities (whichever weapon is in hand)?</summary>
-        public bool Owns(AbilityDefinition a) => Active && a != null && (a == salvo || Array.IndexOf(weaponSkills, a) >= 0);
+        public bool Owns(AbilityDefinition a) => Active && a != null && Array.IndexOf(weaponSkills, a) >= 0;
 
         /// <summary>Full ammo, starting weapons, nothing in flight.</summary>
         public void ResetKit()
@@ -116,9 +111,8 @@ namespace MobaTrainer.Gameplay
             discOut = false;
             stacks = 0;
             stackTimer = 0f;
-            volleyTimer = salvoTimer = 0f;
+            volleyTimer = 0f;
             volleyTargets.Clear();
-            salvoTargets.Clear();
             while (shotCount > 0) RemoveShot(shotCount - 1);
             while (discCount > 0) RemoveDisc(discCount - 1);
             while (streakCount > 0) RemoveStreak(streakCount - 1);
@@ -187,8 +181,6 @@ namespace MobaTrainer.Gameplay
             HandsChanged?.Invoke();
         }
 
-        public void ShowNext() => NextShown?.Invoke();
-
         // ------------------------------------------------------------------ attack rules (IAttackKit)
 
         private W attackWeapon;
@@ -234,7 +226,7 @@ namespace MobaTrainer.Gameplay
                 for (int i = 0; i < tags.Count; i++)
                 {
                     if (tags[i].mark <= 0f) continue;
-                    bonus += tags[i].markBonus;
+                    bonus += D.MarkBonus;
                     tags[i].mark = 0f;
                 }
                 Fire(w, Kind.MarkShot, null, target, damage + bonus, MuzzleFrom(self.Position));
@@ -253,17 +245,13 @@ namespace MobaTrainer.Gameplay
             {
                 case AbilityShape.WeaponSwap: return !Assembling && !BarrageActive;
                 case AbilityShape.Shackle: return ShackleHasTarget();
-                case AbilityShape.WeaponRack: return false;
-                default: return a != salvo || !BarrageActive;
+                default: return true;
             }
         }
 
-        private W salvoWeapon;
-
-        /// <summary>A Q or R cast began. The skill that is being cast stays the same even if this empties the weapon.</summary>
+        /// <summary>A Q cast began. The skill that is being cast stays the same even if this empties the weapon.</summary>
         public void OnCastStarted(AbilityDefinition a)
         {
-            if (a == salvo) { salvoWeapon = Main; Track('R'); return; }
             if (Array.IndexOf(weaponSkills, a) < 0) return;
             Track('Q');
             if (a.shape == AbilityShape.Sentry) sentryWeapon = Off;
@@ -288,17 +276,12 @@ namespace MobaTrainer.Gameplay
         private void OnAbilityHit(AbilityDefinition a, Unit hit, float baseDamage)
         {
             // Longsight's own Q flies in PlayerSkillSystem; everything else marks through Resolve.
-            if (Active && a == weaponSkills[(int)W.Longsight]) Mark(hit, D.MarkBonus);
-        }
-
-        private void OnSkillshotResolved(AbilityDefinition a, Unit hit)
-        {
-            if (Active && a == salvo && hit != null) SalvoLands(hit);
+            if (Active && a == weaponSkills[(int)W.Longsight]) Mark(hit);
         }
 
         // ------------------------------------------------------------------ hits
 
-        private enum Kind : byte { Attack, MarkShot, Barrage, Volley, Sentry, Salvo }
+        private enum Kind : byte { Attack, MarkShot, Barrage, Volley, Sentry }
 
         /// <summary>One weapon attack from any source: a shot in flight, or an instant hit for Leech.</summary>
         private void Fire(W w, Kind kind, AbilityDefinition skill, Unit target, float damage, Vector3 from)
@@ -333,22 +316,19 @@ namespace MobaTrainer.Gameplay
             switch (w)
             {
                 case W.Longsight:
-                    if (auto) Mark(target, kind == Kind.Salvo ? D.SalvoMarkBonus : D.MarkBonus);
+                    if (auto) Mark(target);
                     break;
                 case W.Leech:
                     HealSelf(dealt * (auto ? D.LeechHealSkill : D.LeechHealAttack));
                     break;
                 case W.Anchor:
                     if (!target.IsAlive) break;
-                    if (kind == Kind.Salvo) target.ApplySlow(D.SalvoSlow, D.AnchorSlowTime, D.AnchorSlowEnd, D.AnchorSlowDecay);
-                    else target.ApplySlow(D.AnchorSlow, D.AnchorSlowTime, D.AnchorSlowEnd, D.AnchorSlowDecay);
-                    Tag t = TagFor(target);
-                    t.heavyStrong = kind == Kind.Salvo || (t.heavyStrong && t.heavy > 0f);
-                    t.heavy = D.AnchorSlowTime;
+                    target.ApplySlow(D.AnchorSlow, D.AnchorSlowTime, D.AnchorSlowEnd, D.AnchorSlowDecay);
+                    TagFor(target).heavy = D.AnchorSlowTime;
                     break;
             }
             FxSystem.Instance?.Flash(target.Position, target.radius + 0.35f, D.Colors[(int)w].WithAlpha(0.8f), 0.22f);
-            // Volleys and the salvo are full attacks (on-hit effects); barrage and sentry shots are skill hits.
+            // Volleys are full attacks (on-hit effects); barrage and sentry shots are skill hits.
             if (kind == Kind.Barrage || kind == Kind.Sentry) skills.NotifyAbilityHit(skill, target, damage);
             else skills.NotifyAttackLanded(target, dealt);
         }
@@ -367,20 +347,6 @@ namespace MobaTrainer.Gameplay
         {
             Color c = D.Colors[(int)W.Cinder];
             Vector3 at = primary.Position;
-            if (kind == Kind.Salvo)
-            {
-                for (int i = 0; i < 8; i++)
-                    Streak(at + Vector3.up * 0.8f, Quaternion.Euler(0f, i * 45f, 0f) * Vector3.forward, 17f, D.SalvoCinderRadius, c, 0.24f);
-                var all = UnitRegistry.All;
-                for (int i = 0; i < all.Count; i++)
-                {
-                    Unit u = all[i];
-                    if (u == primary || !Hostile(u)) continue;
-                    float d = Flat(u.Position - at).magnitude;
-                    if (d <= D.SalvoCinderRadius + u.radius) Delay(u, d / 17f, damage * D.SalvoCinderSplash, skill);
-                }
-                return;
-            }
             Vector3 dir = Flat(at - from);
             dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
             for (int i = 0; i < D.SplashBolts; i++)
@@ -422,9 +388,8 @@ namespace MobaTrainer.Gameplay
         private sealed class Tag
         {
             public Unit unit;
-            public float mark, markBonus;
+            public float mark;
             public float heavy;
-            public bool heavyStrong;
             public float rooted;
             public GroundMarker feet, sight;
         }
@@ -444,8 +409,7 @@ namespace MobaTrainer.Gameplay
             if (t != null) return t;
             t = freeTags.Count > 0 ? freeTags.Pop() : new Tag();
             t.unit = u;
-            t.mark = t.markBonus = t.heavy = t.rooted = 0f;
-            t.heavyStrong = false;
+            t.mark = t.heavy = t.rooted = 0f;
             t.feet = NewMarker();
             t.sight = NewMarker();
             tags.Add(t);
@@ -466,12 +430,9 @@ namespace MobaTrainer.Gameplay
         public bool IsMarked(Unit u) => MarkOn(u) > 0f;
         public bool IsWeighted(Unit u) { Tag t = u != null ? FindTag(u) : null; return t != null && t.heavy > 0f; }
 
-        private void Mark(Unit u, float bonus)
+        private void Mark(Unit u)
         {
-            if (u == null || !u.IsAlive) return;
-            Tag t = TagFor(u);
-            t.markBonus = t.mark > 0f ? Mathf.Max(t.markBonus, bonus) : bonus;
-            t.mark = D.MarkDuration;
+            if (u != null && u.IsAlive) TagFor(u).mark = D.MarkDuration;
         }
 
         private void UpdateTags(float dt)
@@ -523,19 +484,19 @@ namespace MobaTrainer.Gameplay
         private void ThrowDisc(Unit target, float damage)
         {
             damage *= 1f + D.HaloBonus[Mathf.Clamp(stacks, 0, D.HaloMaxStacks)];
-            discOut = AddDisc(target, damage, Kind.Attack, null, MuzzleFrom(self.Position), true, 0);
+            discOut = AddDisc(target, damage, Kind.Attack, null, MuzzleFrom(self.Position), true);
         }
 
         private void ThrowSpectral(Unit target, float damage, Kind kind, AbilityDefinition skill, Vector3 from) =>
-            AddDisc(target, damage, kind, skill, from, false, 0);
+            AddDisc(target, damage, kind, skill, from, false);
 
-        private bool AddDisc(Unit target, float damage, Kind kind, AbilityDefinition skill, Vector3 from, bool real, byte phase)
+        private bool AddDisc(Unit target, float damage, Kind kind, AbilityDefinition skill, Vector3 from, bool real)
         {
             if (discCount >= discs.Length) return false;
             discs[discCount++] = new Disc
             {
                 visual = NewMarker(), position = from, target = target, lastTarget = target.Position, damage = damage,
-                kind = kind, skill = skill, real = real, phase = phase, linger = D.HaloLinger,
+                kind = kind, skill = skill, real = real, linger = D.HaloLinger,
             };
             return true;
         }
@@ -640,7 +601,6 @@ namespace MobaTrainer.Gameplay
                 {
                     motor.Face(t.Position);
                     Fire(barrageOffHand ? Off : barrageWeapon, Kind.Barrage, barrageSkill, t, attack.damage * D.BarrageDamage, MuzzleFrom(self.Position));
-                    Aim(barrageInterval + 0.05f);
                 }
                 barrageOffHand = !barrageOffHand;
                 if (--barrageShotsLeft == 0) EndBarrage();
@@ -674,12 +634,10 @@ namespace MobaTrainer.Gameplay
 
         private void ShackleUnit(Tag t, AbilityDefinition a)
         {
-            float seconds = t.heavyStrong ? D.SalvoShackleTime : D.ShackleTime;
             t.heavy = 0f;
-            t.heavyStrong = false;
-            t.rooted = seconds;
+            t.rooted = D.ShackleTime;
             Unit u = t.unit;
-            u.ApplyRoot(seconds);
+            u.ApplyRoot(D.ShackleTime);
             FxSystem.Instance?.Burst(u.Position, u.radius + 0.9f, D.Colors[(int)W.Anchor], 0.35f);
             u.TakeDamage(a.damage, self);
             skills.NotifyAbilityHit(a, u, a.damage);
@@ -730,7 +688,6 @@ namespace MobaTrainer.Gameplay
             // The off-hand of THIS moment fires: a swap during the cast or right after it changes the volley.
             foreach (Unit u in volleyTargets)
                 if (u != null) Fire(Off, Kind.Volley, volleySkill, u, attack.damage, MuzzleFrom(self.Position));
-            Aim(0.2f);
             volleyTargets.Clear();
         }
 
@@ -801,56 +758,6 @@ namespace MobaTrainer.Gameplay
                 }
                 if (s.life <= 0f) RemoveSentry(i);
             }
-        }
-
-        // ------------------------------------------------------------------ R: salvo
-
-        private readonly List<Unit> salvoTargets = new List<Unit>(32);
-        private float salvoTimer;
-
-        /// <summary>The flare stopped on an enemy (who already took its damage): blast around them, then every target is attacked.</summary>
-        private void SalvoLands(Unit first)
-        {
-            Vector3 center = first.Position;
-            float extra = salvoWeapon == W.Cinder ? D.SalvoCinderBlast : 0f;
-            salvoTargets.Clear();
-            salvoTargets.Add(first);
-            var units = UnitRegistry.All;
-            for (int i = 0; i < units.Count; i++)
-                if (units[i] != first && Hostile(units[i]) && Flat(units[i].Position - center).magnitude <= D.SalvoRadius + units[i].radius) salvoTargets.Add(units[i]);
-            for (int i = 0; i < salvoTargets.Count; i++)
-            {
-                Unit u = salvoTargets[i];
-                float dmg = (i == 0 ? 0f : salvo.damage) + extra;
-                if (dmg > 0f) u.TakeDamage(dmg, self);
-                if (i > 0) skills.NotifyAbilityHit(salvo, u, salvo.damage);
-            }
-            FxSystem.Instance?.Burst(center, D.SalvoRadius, D.Colors[(int)salvoWeapon], 0.45f);
-            salvoTimer = D.SalvoDelay;
-        }
-
-        private void UpdateSalvo(float dt)
-        {
-            if (salvoTimer <= 0f) return;
-            salvoTimer -= dt;
-            if (salvoTimer > 0f) return;
-            Color c = D.Colors[(int)salvoWeapon];
-            if (salvoWeapon == W.Leech) HealSelf(D.SalvoHeal);
-            for (int i = 0; i < salvoTargets.Count; i++)
-            {
-                Unit u = salvoTargets[i];
-                if (u == null) continue;
-                Vector3 p = u.Position;
-                Streak(p + Vector3.up * 9f, Vector3.down, 60f, 8.5f, c, 0.5f);
-                if (salvoWeapon == W.Halo)
-                {
-                    int n = i == 0 ? 1 + D.SalvoHaloDiscs : 1;
-                    for (int k = 0; k < n; k++)
-                        AddDisc(u, 0f, Kind.Salvo, salvo, MuzzleFrom(p + Quaternion.Euler(0f, k * 60f, 0f) * Vector3.forward * (k * 0.25f)), false, 2);
-                }
-                Resolve(salvoWeapon, Kind.Salvo, salvo, u, attack.damage, p + Vector3.up * 9f);
-            }
-            salvoTargets.Clear();
         }
 
         // ------------------------------------------------------------------ shots, streaks, delayed splash
@@ -961,10 +868,11 @@ namespace MobaTrainer.Gameplay
             return s;
         }
 
-        /// <summary>Follows your last actions (Q W R keys, A = attack that fired) and names a finished weapon combo.</summary>
+        /// <summary>Follows your last actions (Q W keys, A = attack that fired) and names a finished weapon combo; the longest if two end together.</summary>
         private void Track(char action)
         {
             float now = Time.time;
+            int landed = -1;
             for (int i = 0; i < combos.Length; i++)
             {
                 D.Combo def = D.Combos[i];
@@ -980,8 +888,9 @@ namespace MobaTrainer.Gameplay
                 st.lastTime = now;
                 if (++st.step < def.steps.Length) continue;
                 st.step = 0;
-                ComboLanded?.Invoke(def.name);
+                if (landed < 0 || def.steps.Length > D.Combos[landed].steps.Length) landed = i;
             }
+            if (landed >= 0) ComboLanded?.Invoke(D.Combos[landed].name);
         }
 
         // ------------------------------------------------------------------ update
@@ -989,9 +898,6 @@ namespace MobaTrainer.Gameplay
         private ComponentPool<Transform> projectilePool;
         private ComponentPool<GroundMarker> markerPool;
         private Mesh thinRing, thickRing, rangeRing;
-        private float aimTimer;
-
-        private void Aim(float seconds) => aimTimer = Mathf.Max(aimTimer, seconds);
 
         private GroundMarker NewMarker()
         {
@@ -1007,7 +913,6 @@ namespace MobaTrainer.Gameplay
             if (PlayerSkillSystem.Instance == null) return false;
             skills = PlayerSkillSystem.Instance;
             skills.AbilityHit += OnAbilityHit;
-            skills.SkillshotResolved += OnSkillshotResolved;
             var root = new GameObject("ArsenalFx").transform;
             root.SetParent(skills.transform, false);
             projectilePool = new ComponentPool<Transform>(skills.projectilePrefab, root, 48);
@@ -1034,16 +939,12 @@ namespace MobaTrainer.Gameplay
 
             UpdateBarrage(dt);
             UpdateVolley(dt);
-            UpdateSalvo(dt);
             UpdateSentries(dt);
             UpdateShots(dt);
             UpdateDiscs(dt);
             UpdateFxAndSplash(dt);
             UpdateTags(dt);
             UpdateOrbit();
-
-            aimTimer -= dt;
-            if (bodyAnimator != null) bodyAnimator.extraAim = aimTimer > 0f ? 1f : 0f;
         }
 
         /// <summary>Held extra discs circle the hero (up to ten are drawn; the HUD shows the exact number).</summary>

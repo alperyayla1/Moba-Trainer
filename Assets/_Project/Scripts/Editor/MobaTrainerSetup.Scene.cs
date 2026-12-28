@@ -434,13 +434,14 @@ namespace MobaTrainer.EditorTools
 
             var visual = new GameObject("Visual");
             visual.transform.SetParent(go.transform, false);
-            CharacterBuild hero = BuildCharacter(visual.transform, PlayerLook, false);
-            CharacterBuild mage = BuildMageCharacter(visual.transform, false);
-            mage.model.gameObject.SetActive(false);
+            // Heroes modelled in Blender; the older models only step in when an FBX is missing.
+            // The number is the ground speed of the Walk clip, printed by the Blender script (WALKSPEED).
+            string[] wayfarerClips = { "Bolt", "Wave", "Shift" };
+            CharacterBuild hero = BuildBlenderHero(visual.transform, "Wayfarer", 2.7143f, wayfarerClips) ?? BuildAnimeHero(visual.transform) ?? BuildCharacter(visual.transform, PlayerLook, false);
+            CharacterBuild heroBlue = BuildBlenderHero(visual.transform, "Wayfarer", 2.7143f, wayfarerClips, "WayfarerBlue") ?? hero;
+            CharacterBuild mage = BuildBlenderHero(visual.transform, "Arcanist", 2.1429f, new[] { "Beam", "RuneBlast", "ShockOrb" }) ?? BuildMageCharacter(visual.transform, false);
             ArmorerBuild armorer = BuildArmorer(visual.transform, parent);
-            armorer.body.model.gameObject.SetActive(false);
-            CharacterBuild anime = BuildAnimeHero(visual.transform);      // null if the FBX is missing
-            if (anime != null) anime.model.gameObject.SetActive(false);
+            foreach (CharacterBuild other in new[] { heroBlue, mage, armorer.body }) if (other != hero) other.model.gameObject.SetActive(false);
 
             NewFlat("Shadow", go.transform, m.transparent, ProceduralFlatMesh.Shape.Disc, 0.6f, new Color(0f, 0f, 0f, 0.35f));
             NewFlat("SelectionRing", go.transform, m.transparent, ProceduralFlatMesh.Shape.Ring, 0.7f, Palette.Hex(0x5BD14E, 0.85f), 0.06f, 1f, 0f, 0.02f);
@@ -473,25 +474,20 @@ namespace MobaTrainer.EditorTools
                 new PlayerAbilities.Slot { action = GameAction.AbilityW, ability = a.w },
                 new PlayerAbilities.Slot { action = GameAction.AbilityE, ability = a.e },
                 new PlayerAbilities.Slot { action = GameAction.Blink, ability = a.blink },
-                // Last on purpose: slot numbers 0-3 are used by sounds, items and scenarios. Empty unless the hero has an R.
-                new PlayerAbilities.Slot { action = GameAction.AbilityR, ability = null },
             };
 
             var kit = go.AddComponent<ArsenalKit>();
             kit.weaponSkills = a.weapons;
-            kit.salvo = a.salvo;
             kit.mainModels = armorer.main;
             kit.offModels = armorer.off;
             kit.sentryModels = armorer.sentries;
-            kit.bodyAnimator = armorer.body.animator;
 
             var roster = go.AddComponent<HeroRoster>();
-            CharacterBuild animeOrClassic = anime ?? hero;
             roster.heroes = new[]
             {
                 // Order matches Settings > Combat > Champion (SettingsPanel.HeroLabels).
-                new HeroRoster.Hero { displayName = "Wayfarer (anime)", model = animeOrClassic.model.gameObject, flashRenderers = animeOrClassic.flashRenderers, q = a.q, w = a.w, e = a.e },
-                new HeroRoster.Hero { displayName = "Wayfarer (classic)", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
+                new HeroRoster.Hero { displayName = "Wayfarer", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
+                new HeroRoster.Hero { displayName = "Wayfarer (blue)", model = heroBlue.model.gameObject, flashRenderers = heroBlue.flashRenderers, q = a.q, w = a.w, e = a.e },
                 // Arcanist base stats from the reference mage, converted with the Wayfarer's own ratios
                 // (Wayfarer = reference marksman: 600 HP, 325 MS, 550 range, 0.625 AS, 60 AD -> 600 / 3.25 /
                 // 5.5 / 1.25 (2x for drills) / 40). Mage: 575 HP, 340 MS, 525 range, 0.658 AS, 20% windup, 55 AD.
@@ -506,7 +502,7 @@ namespace MobaTrainer.EditorTools
                 new HeroRoster.Hero
                 {
                     displayName = "Armorer", model = armorer.body.model.gameObject, flashRenderers = armorer.body.flashRenderers,
-                    q = a.weapons[0], w = a.swap, e = a.rack, r = a.salvo, arsenal = true,
+                    q = a.weapons[0], w = a.swap, arsenal = true,        // no E, no R
                     maxHealth = 600f, moveSpeed = 3.25f, attackRange = 5.5f, attacksPerSecond = ArsenalData.ReferenceAttackSpeed * 2f, windupFraction = 0.15333f,
                     attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
                 },

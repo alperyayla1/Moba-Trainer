@@ -153,8 +153,6 @@ namespace MobaTrainer.Gameplay
                 // While charging a beam only Blink can be used (it keeps charging from the new spot).
                 if (IsCharging && slot.action != GameAction.Blink) continue;
 
-                if (slot.ability.shape == AbilityShape.WeaponRack) { kit?.ShowNext(); continue; }
-
                 if (slot.cooldown > 0f)
                 {
                     // The swap is queued when pressed in the last half second of its cooldown.
