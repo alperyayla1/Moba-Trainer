@@ -46,6 +46,8 @@ namespace MobaTrainer.Flow
         public MinimapScenario minimap;
         [Tooltip("Extreme Survivor (separate mode, see Scripts/ExtremeSurvivor).")]
         public Scenario extremeSurvivor;
+        [Tooltip("Starfall Circuit: experimental XP and augment mode.")]
+        public Scenario riftSurvivor;
         public float countdownSeconds = 3f;
 
         public State CurrentState { get; private set; } = State.Menu;
@@ -75,6 +77,7 @@ namespace MobaTrainer.Flow
             drillsPanel.AddDrill("Mixed", UIIcon.Duel, duel != null, () => StartScenario(duel), "duel", true);
             drillsPanel.AddDrill("Minimap", UIIcon.Radar, minimap != null, () => StartScenario(minimap), "minimap", true);
             if (extremeSurvivor != null) drillsPanel.AddDrill("Extreme Survivor", UIIcon.Power, true, () => StartScenario(extremeSurvivor), null, true);
+            if (riftSurvivor != null) drillsPanel.AddDrill("Starfall Circuit", UIIcon.Power, true, () => StartScenario(riftSurvivor), null, true);
             drillsPanel.AddDrill("Practice Tool", UIIcon.Play, true, StartSandbox);
             drillsPanel.AddDrill("Skillshot", UIIcon.Skillshot, skillshot != null, () => StartScenario(skillshot), "skillshot");
             drillsPanel.AddDrill("Dodge", UIIcon.Dodge, dodge != null, () => StartScenario(dodge), "dodge");
@@ -115,7 +118,7 @@ namespace MobaTrainer.Flow
         private Scenario[] Scenarios()
         {
             var list = new System.Collections.Generic.List<Scenario>();
-            foreach (Scenario s in new Scenario[] { skillshot, dodge, duel, kiting, lastHit, blink, combo, awareness, minimap, extremeSurvivor })
+            foreach (Scenario s in new Scenario[] { skillshot, dodge, duel, kiting, lastHit, blink, combo, awareness, minimap, extremeSurvivor, riftSurvivor })
             {
                 if (s != null) list.Add(s);
             }
@@ -238,6 +241,16 @@ namespace MobaTrainer.Flow
         public void StartScenario(Scenario scenario)
         {
             if (scenario == null) return;
+            if (scenario is MobaTrainer.RiftSurvivor.RiftSurvivorScenario circuit)
+            {
+                MobaTrainer.RiftSurvivor.RiftLobby.Show(circuit, hud.theme, () => StartChosenScenario(scenario));
+                return;
+            }
+            StartChosenScenario(scenario);
+        }
+
+        private void StartChosenScenario(Scenario scenario)
+        {
             activeScenario = scenario;
             Scenario.Endless = SettingsManager.Current.endlessDrills;
             Scenario.Difficulty = DrillProgress.HasLevels(scenario.Id) ? DrillProgress.Level(scenario.Id) : 5;

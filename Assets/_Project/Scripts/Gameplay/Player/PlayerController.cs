@@ -43,6 +43,7 @@ namespace MobaTrainer.Gameplay
             }
         }
         private bool inputEnabled = true;
+        public bool ScenarioControlLocked { get; set; }
         public bool AttackMoveArmed { get; private set; }
         public Vector3 CursorGround { get; private set; }
 
@@ -92,6 +93,7 @@ namespace MobaTrainer.Gameplay
         /// </summary>
         public void Submit(System.Action command)
         {
+            if (ScenarioControlLocked) return;
             SettingsData s = SettingsManager.Current;
             if (s.simulatedLatencyMs <= 0 && !s.serverTick)
             {
@@ -105,6 +107,7 @@ namespace MobaTrainer.Gameplay
 
         private void FlushCommands()
         {
+            if (ScenarioControlLocked) { pending.Clear(); return; }
             if (pending.Count == 0) return;
             float now = Time.time;
             int i = 0;
@@ -129,7 +132,7 @@ namespace MobaTrainer.Gameplay
 
             if (cursor.TryGetGroundPoint(worldCamera, out Vector3 ground)) CursorGround = ground;
 
-            if (!InputEnabled || !Unit.IsAlive || input.SuppressShortcuts)
+            if (ScenarioControlLocked || !InputEnabled || !Unit.IsAlive || input.SuppressShortcuts)
             {
                 if (AttackMoveArmed) { AttackMoveArmed = false; UpdateCursorTint(); }
                 Abilities.CancelAiming();

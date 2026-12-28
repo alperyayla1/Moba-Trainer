@@ -274,6 +274,8 @@ namespace MobaTrainer.EditorTools
             BuildEnvironment(arenaGo.transform, mats.particle);
             BuildAtmosphere(arenaGo.transform, mats.particle);
             MapVariant survivalMap = BuildSurvivalMap(arenaGo.transform, mats.particle, light);
+            // Starfall Circuit is switched off for now (EnableStarfallCircuit); its code stays in Scripts/RiftSurvivor.
+            MapVariant starfallMap = EnableStarfallCircuit ? BuildStarfallMap(arenaGo.transform, light) : null;
 
             var enemySkillGo = new GameObject("EnemySkillSystem");
             enemySkillGo.transform.SetParent(arenaGo.transform, false);
@@ -309,6 +311,7 @@ namespace MobaTrainer.EditorTools
             var duelDrill = Drill<DuelScenario>("DuelDrill");
             var minimapDrill = Drill<MinimapScenario>("MinimapDrill");
             var extremeDrill = Drill<MobaTrainer.ExtremeSurvivor.ExtremeSurvivorScenario>("ExtremeSurvivorDrill");
+            var riftDrill = EnableStarfallCircuit ? Drill<MobaTrainer.RiftSurvivor.RiftSurvivorScenario>("StarfallCircuitDrill") : null;
 
             camCtrl.target = player.transform;
 
@@ -350,6 +353,12 @@ namespace MobaTrainer.EditorTools
             flow.duel = duelDrill;
             flow.minimap = minimapDrill;
             flow.extremeSurvivor = extremeDrill;
+            flow.riftSurvivor = riftDrill;
+            if (riftDrill != null)
+            {
+                riftDrill.swarmPrefab = prefabs.dummySwarm;
+                riftDrill.map = starfallMap;
+            }
             extremeDrill.swarmPrefab = prefabs.dummySwarm;
             extremeDrill.map = survivalMap;
             extremeDrill.config = MobaTrainer.ExtremeSurvivor.EditorTools.SurvivorAssets.EnsureConfig();
@@ -439,6 +448,8 @@ namespace MobaTrainer.EditorTools
             mage.model.gameObject.SetActive(false);
             CharacterBuild anime = BuildAnimeHero(visual.transform);      // null if the FBX is missing
             if (anime != null) anime.model.gameObject.SetActive(false);
+            CharacterBuild tripo = BuildTripoHero(visual.transform);      // the new "classic" Wayfarer; null if missing
+            if (tripo != null) tripo.model.gameObject.SetActive(false);
 
             NewFlat("Shadow", go.transform, m.transparent, ProceduralFlatMesh.Shape.Disc, 0.6f, new Color(0f, 0f, 0f, 0.35f));
             NewFlat("SelectionRing", go.transform, m.transparent, ProceduralFlatMesh.Shape.Ring, 0.7f, Palette.Hex(0x5BD14E, 0.85f), 0.06f, 1f, 0f, 0.02f);
@@ -475,11 +486,15 @@ namespace MobaTrainer.EditorTools
 
             var roster = go.AddComponent<HeroRoster>();
             CharacterBuild animeOrClassic = anime ?? hero;
+            CharacterBuild classic = tripo ?? hero;   // the primitive Wayfarer is the fallback (and still the enemies' base)
+            // No roster entry uses the primitive model when both rigged heroes exist: keep it hidden
+            // (HeroRoster only toggles the models it lists).
+            if (anime != null && tripo != null) hero.model.gameObject.SetActive(false);
             roster.heroes = new[]
             {
                 // Order matches Settings > Combat > Champion (SettingsPanel.HeroLabels).
                 new HeroRoster.Hero { displayName = "Wayfarer (anime)", model = animeOrClassic.model.gameObject, flashRenderers = animeOrClassic.flashRenderers, q = a.q, w = a.w, e = a.e },
-                new HeroRoster.Hero { displayName = "Wayfarer (classic)", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
+                new HeroRoster.Hero { displayName = "Wayfarer (classic)", model = classic.model.gameObject, flashRenderers = classic.flashRenderers, q = a.q, w = a.w, e = a.e },
                 // Arcanist base stats from the reference mage, converted with the Wayfarer's own ratios
                 // (Wayfarer = reference marksman: 600 HP, 325 MS, 550 range, 0.625 AS, 60 AD -> 600 / 3.25 /
                 // 5.5 / 1.25 (2x for drills) / 40). Mage: 575 HP, 340 MS, 525 range, 0.658 AS, 20% windup, 55 AD.

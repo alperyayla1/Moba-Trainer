@@ -51,7 +51,13 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <summary>Bump whenever the builder output changes; the editor rebuilds the scene automatically.</summary>
-        public const int SceneVersion = 44;
+        public const int SceneVersion = 51;
+
+        /// <summary>
+        /// Starfall Circuit (experimental roguelike mode, Scripts/RiftSurvivor) is switched off for now:
+        /// no drill, no map and no menu banner are built. Set true (and bump SceneVersion) to bring it back.
+        /// </summary>
+        public const bool EnableStarfallCircuit = false;
         public const string SceneVersionKey = "MobaTrainer.SceneVersion";
 
         [MenuItem("Tools/MOBA Trainer/Build Main Scene", priority = 0)]

@@ -110,6 +110,7 @@ namespace MobaTrainer.Localization
             new[] { "GO", "시작!", "¡YA!", "VAI!", "BAŞLA" },
 
             // ---- drills
+            new[] { "Starfall Circuit", "별빛 순환", "Circuito estelar", "Circuito estelar", "Yıldız Döngüsü" },
             new[] { "Skillshot", "스킬샷", "Habilidad dirigida", "Skillshot", "Skillshot" },
             new[] { "Dodge", "회피", "Esquivar", "Esquiva", "Kaçış" },
             new[] { "Mixed", "혼합전", "Mixto", "Misto", "Karma" },

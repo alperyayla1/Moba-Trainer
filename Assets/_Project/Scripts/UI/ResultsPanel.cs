@@ -43,7 +43,7 @@ namespace MobaTrainer.UI
             bool leveled = DrillProgress.HasLevels(r.mode);
             bool newBest = r.score > previousBest && !endless;
 
-            string status = r.mode == "duel" || r.mode == "extreme" ? "  ·  " + Loc.T(r.won ? "SURVIVED" : "DOWN") : string.Empty;
+            string status = r.mode == "duel" || r.mode == "extreme" || r.mode == "rift" ? "  ·  " + Loc.T(r.won ? "SURVIVED" : "DOWN") : string.Empty;
             modeText.text = Loc.T(title).ToUpper(Loc.Culture) + status;
 
             // Played level as diamonds (no "LEVEL 4" text).
@@ -89,7 +89,7 @@ namespace MobaTrainer.UI
                 labelText.text = Loc.T("SCORE").ToUpper(Loc.Culture);
                 barRoot.gameObject.SetActive(false);
                 SetStatus(string.Empty, Palette.TextMuted);
-                if (r.mode == "extreme")
+                if (r.mode == "extreme" || r.mode == "rift")
                 {
                     int secs = Mathf.FloorToInt(r.duration);
                     rows.Add((Loc.T("Kills"), r.kills.ToString(), Palette.Text));
@@ -100,7 +100,42 @@ namespace MobaTrainer.UI
             if (newBest) rows.Add((Loc.T("Best"), Loc.T("NEW BEST"), Palette.Highlight));
             else rows.Add((Loc.T("Best"), Mathf.Max(previousBest, r.score).ToString("N0"), Palette.Text));
             LayoutStats(rows);
+            ShowRiftSummary(r);
             Show();
+        }
+
+        private RectTransform riftSummary;
+        private TextMeshProUGUI riftSummaryText;
+        private void ShowRiftSummary(RunRecord r)
+        {
+            bool circuit = r.mode == "rift";
+            plate.anchoredPosition = circuit ? new Vector2(-230,10) : new Vector2(0,10);
+            if (riftSummary == null && circuit)
+            {
+                var bg = UIFactory.Rounded(theme, transform, "CircuitSummary", Palette.BgElevated, 12);
+                riftSummary = bg.rectTransform;
+                UIFactory.Place(riftSummary, UIFactory.Center, UIFactory.Center, new Vector2(360,10), new Vector2(470,650));
+                riftSummaryText = UIFactory.Text(theme, riftSummary, "Build", "", 17, Palette.Text, TextAlignmentOptions.TopLeft, TextWeight.Medium);
+                UIFactory.Stretch(riftSummaryText.rectTransform, 24,24,22,22);
+                riftSummaryText.textWrappingMode = TextWrappingModes.Normal;
+                riftSummaryText.enableAutoSizing = true; riftSummaryText.fontSizeMin = 11; riftSummaryText.fontSizeMax = 17;
+                MobaTrainer.Localization.Localizer.Exclude(riftSummaryText);
+            }
+            if (riftSummary == null) return;
+            riftSummary.gameObject.SetActive(circuit);
+            if (!circuit) return;
+            var text = new System.Text.StringBuilder();
+            int seconds = Mathf.FloorToInt(r.duration);
+            text.AppendLine(r.won ? "CIRCUIT CLEARED" : $"FELL AT {seconds / 60:00}:{seconds % 60:00}");
+            text.AppendLine($"{r.riftHero} / level {r.riftLevel} / seed {r.riftSeed}");
+            text.AppendLine($"+{r.riftStardust} STARDUST / bank {MobaTrainer.RiftSurvivor.RiftMetaStore.Data.currency}");
+            text.AppendLine("GUARDIANS DEFEATED");
+            if (r.riftBosses == null || r.riftBosses.Length == 0) text.AppendLine("None");
+            else foreach (string boss in r.riftBosses) text.AppendLine(boss);
+            text.AppendLine("AUGMENT BUILD");
+            if (r.riftAugments != null) foreach (string augment in r.riftAugments) text.AppendLine(augment);
+            text.AppendLine("Camp: classic hero opens after one guardian; Arcanist after 10 minutes.");
+            riftSummaryText.text = text.ToString();
         }
 
         private void SetStatus(string text, Color color)

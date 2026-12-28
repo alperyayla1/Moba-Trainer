@@ -25,6 +25,10 @@ namespace MobaTrainer.Gameplay
         public float fogDensity = 0.01f;
         public Color cameraBackground = Color.black;
 
+        [Header("Optional world size (zero preserves the normal arena)")]
+        public float arenaRadiusOverride;
+        public float pathCellSizeOverride;
+        private float savedRadius, savedCellSize;
         public bool Active { get; private set; }
 
         // What we replaced (restored on Apply(false)).
@@ -40,6 +44,8 @@ namespace MobaTrainer.Gameplay
             Camera cam = Camera.main;
             if (on)
             {
+                if (arenaRadiusOverride > 0f && Arena.Instance != null) { savedRadius = Arena.Instance.radius; Arena.Instance.radius = arenaRadiusOverride; }
+                if (pathCellSizeOverride > 0f && field != null) { savedCellSize = field.cellSize; field.cellSize = pathCellSizeOverride; }
                 if (field != null) { savedCircles = field.circles; field.SetCircles(circles); }
                 if (sun != null) { savedSunColor = sun.color; savedSunIntensity = sun.intensity; sun.color = sunColor; sun.intensity = sunIntensity; }
                 savedSky = RenderSettings.ambientSkyColor; savedEquator = RenderSettings.ambientEquatorColor; savedGround = RenderSettings.ambientGroundColor;
@@ -50,6 +56,8 @@ namespace MobaTrainer.Gameplay
             }
             else
             {
+                if (arenaRadiusOverride > 0f && Arena.Instance != null) Arena.Instance.radius = savedRadius;
+                if (pathCellSizeOverride > 0f && field != null) field.cellSize = savedCellSize;
                 if (field != null && savedCircles != null) field.SetCircles(savedCircles);
                 if (sun != null) { sun.color = savedSunColor; sun.intensity = savedSunIntensity; }
                 RenderSettings.ambientSkyColor = savedSky; RenderSettings.ambientEquatorColor = savedEquator; RenderSettings.ambientGroundColor = savedGround;

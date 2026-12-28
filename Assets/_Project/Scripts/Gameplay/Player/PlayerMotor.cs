@@ -27,6 +27,10 @@ namespace MobaTrainer.Gameplay
         public float SpeedMultiplier { get; set; } = 1f;
         public float DistanceTravelled { get; private set; }
 
+        // Optional scenario controls. Defaults preserve every existing drill.
+        public float ScenarioMovementMultiplier { get; set; } = 1f;
+        public bool ScenarioMobilityBlocked { get; set; }
+        public void CancelScenarioDash() { dashRemaining = 0f; }
         private Unit unit;
         private Vector3 facingDirection = Vector3.forward;
         private readonly List<Vector3> path = new List<Vector3>(16);
@@ -80,6 +84,7 @@ namespace MobaTrainer.Gameplay
 
         public void Blink(Vector3 target)
         {
+            if (ScenarioMobilityBlocked) return;
             Vector3 dest = Arena.ClampStatic(target, unit.radius);
             Face(dest);
             transform.position = dest;
@@ -90,6 +95,7 @@ namespace MobaTrainer.Gameplay
 
         public void Dash(Vector3 direction, float distance, float speed)
         {
+            if (ScenarioMobilityBlocked) return;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f) direction = facingDirection;
             dashDirection = direction.normalized;
@@ -116,7 +122,7 @@ namespace MobaTrainer.Gameplay
             }
             else if (HasDestination && !Paused)
             {
-                float step = moveSpeed * SpeedMultiplier * dt;
+                float step = moveSpeed * SpeedMultiplier * ScenarioMovementMultiplier * dt;
                 Vector3 cur = pos;
                 // Spend the whole frame's movement, rolling over waypoints so corners don't cost speed.
                 while (step > 0f && HasDestination)

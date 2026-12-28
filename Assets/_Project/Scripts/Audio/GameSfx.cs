@@ -51,7 +51,8 @@ namespace MobaTrainer.Audio
         {
             player = FindFirstObjectByType<PlayerController>();
             if (player == null || player.Abilities == null) return;
-            // Q/W/E cast sounds + Blink whoosh (CC0 Kenney sources, reworked into spell sounds).
+            // Q cast (CC0 Kenney source, reworked); W, E and Blink were generated with ElevenLabs
+            // (all takes are in Sound/SFX_Variants/ElevenLabs).
             player.Abilities.ChargeStarted += (slot, ability) =>
             {
                 if (ability != null && !string.IsNullOrEmpty(ability.chargeSound)) Play(ability.chargeSound, 0.7f);
@@ -63,7 +64,7 @@ namespace MobaTrainer.Audio
                 switch (slot)
                 {
                     case 0: Play("cast_q", 0.8f); break;
-                    case 1: Play("cast_q", 0.8f); break;   // W uses the same sound as Q
+                    case 1: Play("cast_w", 0.7f); break;
                     case 2: Play("cast_e", 0.6f); break;
                     case 3: Play("blink", 0.65f); break;
                 }

@@ -331,6 +331,14 @@ namespace MobaTrainer.Gameplay
         /// <summary>Set by the controller: runs a command now or after simulated latency / server tick.</summary>
         public System.Action<System.Action> commandSink;
 
+        /// <summary>Opt-in hard control interrupt, without resetting any ability cooldowns.</summary>
+        public void InterruptScenarioCast()
+        {
+            CancelAiming(); CancelCharge();
+            castingSlot = queuedSlot = -1;
+            lockTimer = 0f; motor.Paused = false;
+        }
+
         private void RequestCast(int slotIndex, Vector3 point)
         {
             if (commandSink == null) { Cast(slotIndex, point); return; }
@@ -344,6 +352,7 @@ namespace MobaTrainer.Gameplay
         {
             Slot slot = slots[slotIndex];
             AbilityDefinition a = slot.ability;
+            if (motor.ScenarioMobilityBlocked && (a.shape == AbilityShape.Blink || a.shape == AbilityShape.Dash || a.shape == AbilityShape.ShiftBolt)) return;
 
             // Only instant abilities (e.g. blink) may overlap another cast. Others are dropped, or
             // queued to fire right after the current cast when "Queue abilities" is on.

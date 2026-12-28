@@ -25,6 +25,11 @@ namespace MobaTrainer.Persistence
         /// <summary>Drill difficulty 1-10 (0 = not a difficulty drill).</summary>
         public int difficulty;
 
+        // Optional Starfall summary; old JSON records and other modes leave these unset.
+        public string[] riftAugments, riftBosses;
+        public string riftHero;
+        public int riftSeed, riftLevel, riftStardust;
+
         public float Accuracy => casts > 0 ? hits / (float)casts : 0f;
         public float DodgeRate => dodged + hitsTaken > 0 ? dodged / (float)(dodged + hitsTaken) : 0f;
 
@@ -33,6 +38,7 @@ namespace MobaTrainer.Persistence
         {
             switch (mode)
             {
+                case "rift": return won ? 1f : 0f;
                 case "dodge":
                 case "blink": return DodgeRate;
                 case "duel": return won ? 1f : 0f;
@@ -88,6 +94,7 @@ namespace MobaTrainer.Persistence
         {
             switch (mode)
             {
+                case "rift": return "SURVIVED";
                 case "dodge":
                 case "blink": return "DODGE RATE";
                 case "duel": return "SURVIVED";

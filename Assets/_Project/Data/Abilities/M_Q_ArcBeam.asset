@@ -42,6 +42,8 @@ MonoBehaviour:
   chargeMaxHold: 3
   chargeSelfSlow: 0.4
   releaseLock: 0.528
+  survivorADRatio: 0
+  survivorAPRatio: 0.9
   castSound: mage_q
   chargeSound: mage_q_charge
   ignoresCastMode: 0

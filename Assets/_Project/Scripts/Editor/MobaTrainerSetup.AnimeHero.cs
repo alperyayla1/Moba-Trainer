@@ -13,13 +13,33 @@ namespace MobaTrainer.EditorTools
     /// </summary>
     public static partial class MobaTrainerSetup
     {
-        private const string AnimeHeroDir = ArtDir + "/Characters/AnimeHero";
-        /// <summary>Rest height of the source model and its native run speed (units/s) at that height.</summary>
-        private const float AnimeSourceHeight = 2.158407f, AnimeNativeRunSpeed = 3.25f;
-
-        private static CharacterBuild BuildAnimeHero(Transform parent)
+        /// <summary>Import contract of a rigged hero FBX (Idle / Walk / Cast takes + one atlas material).</summary>
+        internal class RiggedHeroSpec
         {
-            string fbxPath = AnimeHeroDir + "/AnimeHero.fbx";
+            public string dir;            // Assets/... folder
+            public string baseName;       // <baseName>.fbx, <baseName>_BaseColor.png, _Normal, _MetallicSmoothness, (_Emission)
+            public float sourceHeight;    // rest height of the source model (native units)
+            public float nativeRunSpeed;  // Walk clip ground speed at sourceHeight (units/s)
+            public float yaw;             // rotation so the model faces +Z in Unity
+            public float bumpScale = 0.5f;
+            public float emission = 2.4f;
+            public int maxTextureSize = 4096;
+            public string modelName;      // root object name under Visual
+        }
+
+        internal static readonly RiggedHeroSpec AnimeHeroSpec = new RiggedHeroSpec
+        {
+            dir = ArtDir + "/Characters/AnimeHero", baseName = "AnimeHero", modelName = "AnimeModel",
+            // The FBX imports facing -Z (seen in game: it walked backwards), so turn it to face +Z.
+            sourceHeight = 2.158407f, nativeRunSpeed = 3.25f, yaw = 180f, bumpScale = 0.5f, emission = 2.4f, maxTextureSize = 4096,
+        };
+
+        private static CharacterBuild BuildAnimeHero(Transform parent) => BuildRiggedHeroFromSpec(parent, AnimeHeroSpec);
+
+        /// <summary>Builds any rigged hero that follows <see cref="RiggedHeroSpec"/>; null if its files are missing.</summary>
+        private static CharacterBuild BuildRiggedHeroFromSpec(Transform parent, RiggedHeroSpec spec)
+        {
+            string fbxPath = spec.dir + "/" + spec.baseName + ".fbx";
             var importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
             if (importer == null) return null;
 
@@ -27,8 +47,21 @@ namespace MobaTrainer.EditorTools
             if (importer.animationType != ModelImporterAnimationType.Generic) { importer.animationType = ModelImporterAnimationType.Generic; dirty = true; }
             if (importer.materialImportMode != ModelImporterMaterialImportMode.None) { importer.materialImportMode = ModelImporterMaterialImportMode.None; dirty = true; }
             if (!importer.bakeAxisConversion) { importer.bakeAxisConversion = true; dirty = true; }
+            // Clip settings saved in the .meta can point at takes the current FBX no longer has (the file was
+            // re-exported with other take names): then start again from the takes really in the file.
+            ModelImporterClipAnimation[] defaults = importer.defaultClipAnimations;
             ModelImporterClipAnimation[] clips = importer.clipAnimations;
-            if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;
+            bool stale = clips == null || clips.Length == 0;
+            if (!stale)
+            {
+                foreach (ModelImporterClipAnimation c in clips)
+                {
+                    bool found = false;
+                    foreach (ModelImporterClipAnimation d in defaults) if (d.takeName == c.takeName) { found = true; break; }
+                    if (!found) { stale = true; break; }
+                }
+            }
+            if (stale) { clips = defaults; dirty = true; }
             foreach (ModelImporterClipAnimation c in clips)
             {
                 string n = c.takeName.ToLowerInvariant();
@@ -54,11 +87,11 @@ namespace MobaTrainer.EditorTools
             }
             if (walk == null || cast == null)
             {
-                Debug.LogWarning("[MOBA Trainer] AnimeHero.fbx has no Walk/Cast clips: using the classic Wayfarer.");
+                Debug.LogWarning("[MOBA Trainer] " + spec.baseName + ".fbx has no Walk/Cast clips: skipped.");
                 return null;
             }
 
-            string ctrlPath = GenDir + "/AnimeHero.controller";
+            string ctrlPath = GenDir + "/" + spec.baseName + ".controller";
             if (AssetDatabase.LoadAssetAtPath<Object>(ctrlPath) != null) AssetDatabase.DeleteAsset(ctrlPath);
             var ctrl = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
             var sm = ctrl.layers[0].stateMachine;
@@ -71,44 +104,43 @@ namespace MobaTrainer.EditorTools
 
             Texture2D Tex(string file, bool normal, bool linear)
             {
-                string path = AnimeHeroDir + "/" + file;
+                string path = spec.dir + "/" + spec.baseName + "_" + file;
                 var imp = AssetImporter.GetAtPath(path) as TextureImporter;
                 if (imp != null)
                 {
                     bool d = false;
                     if (normal && imp.textureType != TextureImporterType.NormalMap) { imp.textureType = TextureImporterType.NormalMap; d = true; }
                     if (!normal && linear && imp.sRGBTexture) { imp.sRGBTexture = false; d = true; }
-                    if (imp.maxTextureSize != 4096) { imp.maxTextureSize = 4096; d = true; }   // 4K detail atlas
+                    if (imp.maxTextureSize != spec.maxTextureSize) { imp.maxTextureSize = spec.maxTextureSize; d = true; }
                     if (d) imp.SaveAndReimport();
                 }
                 return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             }
 
             Shader lit = FindShader("Universal Render Pipeline/Lit");
-            Material mat = MakeMaterial("CharAnimeHero", lit);
-            mat.SetTexture("_BaseMap", Tex("AnimeHero_BaseColor.png", false, false));
+            Material mat = MakeMaterial("Char" + spec.baseName, lit);
+            mat.SetTexture("_BaseMap", Tex("BaseColor.png", false, false));
             mat.SetColor("_BaseColor", Color.white);
-            Texture2D nrm = Tex("AnimeHero_Normal.png", true, true);
-            if (nrm != null) { mat.SetTexture("_BumpMap", nrm); mat.SetFloat("_BumpScale", 0.5f); mat.EnableKeyword("_NORMALMAP"); }
-            Texture2D msk = Tex("AnimeHero_MetallicSmoothness.png", false, true);
+            Texture2D nrm = Tex("Normal.png", true, true);
+            if (nrm != null) { mat.SetTexture("_BumpMap", nrm); mat.SetFloat("_BumpScale", spec.bumpScale); mat.EnableKeyword("_NORMALMAP"); }
+            Texture2D msk = Tex("MetallicSmoothness.png", false, true);
             if (msk != null) { mat.SetTexture("_MetallicGlossMap", msk); mat.EnableKeyword("_METALLICSPECGLOSSMAP"); mat.SetFloat("_Smoothness", 1f); }
-            Texture2D emi = Tex("AnimeHero_Emission.png", false, false);
-            if (emi != null)
+            Texture2D emi = Tex("Emission.png", false, false);
+            if (emi != null && spec.emission > 0f)
             {
                 mat.SetTexture("_EmissionMap", emi);
-                mat.SetColor("_EmissionColor", Color.white * 2.4f);
+                mat.SetColor("_EmissionColor", Color.white * spec.emission);
                 mat.EnableKeyword("_EMISSION");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             EditorUtility.SetDirty(mat);
 
-            var model = new GameObject("AnimeModel").transform;
+            var model = new GameObject(spec.modelName).transform;
             model.SetParent(parent, false);
             var inst = (GameObject)Object.Instantiate(modelAsset);
-            inst.name = "AnimeHero";
+            inst.name = spec.baseName;
             inst.transform.SetParent(model, false);
-            // The FBX imports facing -Z (seen in game: it walked backwards), so turn it to face +Z.
-            inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            inst.transform.localRotation = Quaternion.Euler(0f, spec.yaw, 0f);
 
             var renderers = inst.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             if (renderers.Length == 0) { Object.DestroyImmediate(model.gameObject); return null; }
@@ -130,7 +162,7 @@ namespace MobaTrainer.EditorTools
 
             var driver = model.gameObject.AddComponent<HeroAnimDriver>();
             driver.animator = animator;
-            driver.walkClipSpeed = AnimeNativeRunSpeed * (HeroHeight / AnimeSourceHeight);
+            driver.walkClipSpeed = spec.nativeRunSpeed * (HeroHeight / spec.sourceHeight);
             driver.castClipLength = cast.length;
 
             var flash = new Renderer[renderers.Length];

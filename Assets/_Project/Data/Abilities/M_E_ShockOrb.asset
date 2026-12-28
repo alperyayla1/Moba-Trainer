@@ -22,7 +22,7 @@ MonoBehaviour:
   size: 1.2
   speed: 14
   delay: 0.5
-  damage: 80
+  damage: 90
   marksTarget: 0
   markDuration: 4
   detonatesMark: 0
@@ -42,6 +42,8 @@ MonoBehaviour:
   chargeMaxHold: 4
   chargeSelfSlow: 0.5
   releaseLock: 0.528
+  survivorADRatio: 0
+  survivorAPRatio: 0.45
   castSound: mage_e
   chargeSound: 
   ignoresCastMode: 0

@@ -45,6 +45,31 @@ namespace MobaTrainer.ExtremeSurvivor
         public float AttackSpeed { get; private set; }
         public float CDR { get; private set; }
 
+        /// <summary>Optional run modifiers. Defaults preserve the existing Extreme Survivor rules.</summary>
+        public float ItemCooldownMultiplier = 1f, ItemDamageMultiplier = 1f;
+        public float ExtraAD, ExtraAP, ExtraHealth, ExtraMoveSpeed, ExtraAttackSpeed, ExtraCDR;
+        public System.Func<ItemGroup, float> GroupDamageMultiplier;
+        public System.Func<ItemGroup, float> GroupCooldownMultiplier;
+
+        private float ProcScale(SurvivorItem item) => ItemDamageMultiplier * (GroupDamageMultiplier?.Invoke(item.group) ?? 1f);
+        private float CooldownScale(SurvivorItem item) => Mathf.Max(0.25f, ItemCooldownMultiplier * (GroupCooldownMultiplier?.Invoke(item.group) ?? 1f));
+
+        /// <summary>Refunds only item timers; used by optional modes without advancing stasis or burns.</summary>
+        public void RefundItemCooldowns(float seconds)
+        {
+            if (seconds <= 0f) return;
+            for (int i = 0; i < owned.Count; i++)
+            {
+                SurvivorItem it = owned[i].item;
+                if (activeCooldown.TryGetValue(it, out float a)) activeCooldown[it] = Mathf.Max(time, a - seconds);
+                if (it.group != ItemGroup.None)
+                {
+                    if (groupCooldown.TryGetValue(it.group, out float g)) groupCooldown[it.group] = Mathf.Max(time, g - seconds);
+                }
+                else if (itemCooldown.TryGetValue(it, out float c)) itemCooldown[it] = Mathf.Max(time, c - seconds);
+            }
+        }
+
         // Original player values (restored when the mode ends).
         private readonly float origMove, origAttackSpeed, origAttackDamage, origCooldownScale;
 
@@ -154,8 +179,8 @@ namespace MobaTrainer.ExtremeSurvivor
         /// <summary>The cooldown shown on the slot: the active's if it has one, otherwise the passive's.</summary>
         public float SlotCooldownLeft(SurvivorItem it, out float total)
         {
-            if (it.HasActive) { total = Mathf.Max(0.01f, it.activeCooldown); return ActiveCooldownLeft(it); }
-            total = Mathf.Max(0.01f, it.cooldown);
+            if (it.HasActive) { total = Mathf.Max(0.01f, it.activeCooldown * CooldownScale(it)); return ActiveCooldownLeft(it); }
+            total = Mathf.Max(0.01f, it.cooldown * CooldownScale(it));
             return CooldownLeft(it);
         }
 
@@ -177,7 +202,7 @@ namespace MobaTrainer.ExtremeSurvivor
                     FxSystem.Instance?.Burst(self.Position, 1.6f, it.color.WithAlpha(0.8f), 0.4f);
                     break;
             }
-            activeCooldown[it] = time + it.activeCooldown;
+            activeCooldown[it] = time + it.activeCooldown * CooldownScale(it);
             return true;
         }
 
@@ -192,7 +217,7 @@ namespace MobaTrainer.ExtremeSurvivor
 
         private void StartCooldown(SurvivorItem it)
         {
-            float until = time + it.cooldown;
+            float until = time + it.cooldown * CooldownScale(it);
             if (it.group != ItemGroup.None) groupCooldown[it.group] = until;
             else itemCooldown[it] = until;
         }
@@ -221,6 +246,8 @@ namespace MobaTrainer.ExtremeSurvivor
                 ms += it.moveSpeed * m; aspd += it.attackSpeed * m; cdr += it.cdr * m;
                 if (it.passive == ItemPassive.ApAmplifier) apMult *= Mathf.Max(1f, it.p1);
             }
+            ad += ExtraAD; ap += ExtraAP; hp += ExtraHealth;
+            ms += ExtraMoveSpeed; aspd += ExtraAttackSpeed; cdr += ExtraCDR;
             AD = ad;
             AP = ap * apMult;
             CDR = Mathf.Clamp(cdr, 0f, cfg.cdrCap);
@@ -336,7 +363,7 @@ namespace MobaTrainer.ExtremeSurvivor
                 switch (it.passive)
                 {
                     case ItemPassive.ChillingSkills: ApplySlow(target, it.p1, it.p2); break;
-                    case ItemPassive.Burn: ApplyBurn(target, target.maxHealth * it.p1, it.p2); break;
+                    case ItemPassive.Burn: ApplyBurn(target, target.maxHealth * it.p1 * ProcScale(it), it.p2); break;
                     case ItemPassive.SkillLifesteal: self.Heal(dealt * it.p1); break;
                     case ItemPassive.Bloodthirst: self.Heal(dealt * it.p2); break;
                     case ItemPassive.CooldownOnHit: player.Abilities.ReduceCooldowns(it.p1); break;
@@ -391,7 +418,7 @@ namespace MobaTrainer.ExtremeSurvivor
                     }
                     if (bonus > 0f && target.IsAlive)
                     {
-                        target.TakeDamage(bonus * o.statMult, self);
+                        target.TakeDamage(bonus * o.statMult * ProcScale(it), self);
                         FxSystem.Instance?.Flash(target.Position, target.radius + 0.6f, it.color, 0.3f);
                     }
                     StartCooldown(it);
@@ -407,7 +434,7 @@ namespace MobaTrainer.ExtremeSurvivor
             {
                 SurvivorItem it = o.item;
                 if (it.passive != ItemPassive.ChargedStrike || !IsReady(it)) continue;
-                if (target.IsAlive) target.TakeDamage(it.p1 + AD * it.p2, self);
+                if (target.IsAlive) target.TakeDamage((it.p1 + AD * it.p2) * ProcScale(it), self);
                 FxSystem.Instance?.Flash(target.Position, target.radius + 0.5f, it.color, 0.25f);
                 SpeedBoost(it.p3, it.p4);
                 StartCooldown(it);
@@ -446,7 +473,7 @@ namespace MobaTrainer.ExtremeSurvivor
                         {
                             // Reflect onto whoever hit you (no area shockwave).
                             if (source == null || !source.IsAlive || !UnitRegistry.IsHostile(self.team, source.team)) break;
-                            float dmg = (it.p2 + self.maxHealth * it.p3) * o.statMult;
+                            float dmg = (it.p2 + self.maxHealth * it.p3) * o.statMult * ProcScale(it);
                             source.TakeDamage(dmg, self);
                             FxSystem.Instance?.Burst(source.Position, 0.8f, it.color.WithAlpha(0.6f), 0.25f);
                             StartCooldown(it);

@@ -42,6 +42,8 @@ namespace MobaTrainer.UI
             new Mode { id = "duel", title = "Mixed", icon = UIIcon.Duel },
             new Mode { id = "minimap", title = "Minimap", icon = UIIcon.Radar },
             new Mode { id = "extreme", title = "Extreme Survivor", icon = UIIcon.Power },
+            // Starfall Circuit tab hidden while the mode is switched off (MobaTrainerSetup.EnableStarfallCircuit).
+            // new Mode { id = "rift", title = "Starfall Circuit", icon = UIIcon.Power },
         };
 
         public event Action BackRequested;
@@ -211,6 +213,7 @@ namespace MobaTrainer.UI
         {
             switch (r.mode)
             {
+                case "rift": return Loc.F("kills {0} · hit {1}", r.kills, r.hitsTaken) + " · " + Loc.T(r.won ? "survived" : "down");
                 case "dodge":
                 case "blink": return Loc.F("dodged {0} · hit {1}", r.dodged, r.hitsTaken);
                 case "kiting": return Loc.F("kills {0} · hit {1}", r.kills, r.hitsTaken);
