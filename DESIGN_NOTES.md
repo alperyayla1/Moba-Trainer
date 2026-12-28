@@ -433,7 +433,7 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 
 ## 17. The Armorer (2026-12-28): five-weapon marksman
 
-Third hero (Settings > Combat > Champion). An original character: a pale gunslinger with messy black hair, a spiked choker, a black tank top, a black jacket slipped down to the elbows (crimson lining, silver star, red patch), baggy black war cargos, heavy boots and a stepped cleaver on the back (decoration only). Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+Third hero (Settings > Combat > Champion). An original character: a pale gunslinger with messy black hair combed over one eye (brownish tips), a studded choker, a high-necked black sleeveless top, a black jacket slipped off the shoulders (folded collar with buckled straps, silver zip, large silver cross, red blocks on the sleeve), striped webbing, baggy black war cargos, combat boots and a narrow stepped cleaver on the back (decoration only). Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
 
 **Rotation:** two weapons in hand, three on the rack, 20 charges each (the reference has 50; shorter here so the rotation comes up more often). An attack costs 1, Q costs 10 (or whatever is left). Only Q and W: no E and no R. An empty weapon goes to the back of the rack; the next one takes its hand, its Q waits 1.5 s and W is blocked for 1 s. Each weapon keeps its own Q cooldown.
 
@@ -489,12 +489,16 @@ All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a
 - Walk speed follows the real ground speed, so the planted foot stays where it is.
 - Coat tails, straps, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
 
-**Looks (v48):** semi-realistic proportions instead of toy shapes, for all three heroes. About 165,000 to 187,000 triangles each.
+**Looks (v49):** semi-realistic proportions instead of toy shapes, for all three heroes. About 165,000 to 187,000 triangles each, the Armorer about 211,000.
 - Armorer: see section 17.
 - Wayfarer: chestnut hair, golden scarf, long teal coat with gold edging, plated gauntlet and pauldron with focus stones on the right arm, tall boots. The blue entry is the same model with its own texture.
 - Arcanist: old rune scholar with long white hair and beard, indigo robe with gold bands, star-stitched mantle, rune stole, gnarled crystal staff, two floating rune stones.
 
-**How they are built:** `anatomy.py` holds the shared body, heads and hands, sculpted from blended volumes (`sculpt.py`). `outfit.py` puts garments, trims, badges, faces and hair strands on it. Each hero's clothes are in `armorer_shape.py`, `wayfarer_shape.py` and `arcanist_shape.py`, draped with Blender's cloth simulation. `paint.py` paints the colours (shadow, base and light colour per material, chosen by folds, occlusion and height). Simulated cloth is cached in the temp folder, so only changed garments are simulated again. In the clips, robe chains can collide with the legs (`collide` in `Animator`) and cloth rests on the ground instead of sinking into it.
+**How they are built:** `anatomy.py` holds the shared body, heads and hands, sculpted from blended volumes (`sculpt.py`). `outfit.py` puts garments, trims, badges, faces and hair strands on it. Each hero's clothes are in `armorer_shape.py`, `wayfarer_shape.py` and `arcanist_shape.py`, draped with Blender's cloth simulation. `paint.py` paints the colours (shadow, base and light colour per material, chosen by folds, occlusion and height). Simulated cloth is cached in the temp folder, so only changed garments are simulated again.
+
+**Armorer from scratch (v49):** `armorer_head.py` lofts a clean head and combs about 860 single strands in clumps over it. The clothes are finer meshes with much more spare fabric in the simulation, the collar is a stiff panel along a fold line, and pockets, zip teeth, buckles and the cross are separate parts. `unwrap.py` cuts garments along seams and packs strips, hair columns and small tiles, so the texture goes to what is seen; `bake(..., bump, layout)` also writes `Armorer_Normal.png` (stitches, seams, creases, weave). `AtlasMaterial` uses a `_Normal.png` when there is one.
+
+In the clips, robe chains can collide with the legs (`collide` in `Animator`) and cloth rests on the ground instead of sinking into it.
 
 **Changing a hero:** the models are scripts in `Design Preview/Heroes` (`hero_lib.py` is the shared toolkit). `blender -b --factory-startup -P build_armorer.py -- <folder> look` renders pictures, `clips` shows every animation, `export` writes the FBX and textures for `Art/Characters/<Hero>`. If a hit frame or the printed WALKSPEED changes, update `HitFrames` in `MobaTrainerSetup.Heroes.cs` or the walk speed in the builder, then raise `SceneVersion`.
 

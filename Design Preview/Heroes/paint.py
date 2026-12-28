@@ -88,6 +88,8 @@ def color(nt, s):
             col = g.mix(g.m("MAXIMUM", a(g.mul(g.add(u, v), 1 / s["pitch"])), a(g.mul(g.sub(u, v), 1 / s["pitch"]))), col, alt)
         elif kind in ("grad", "hair"):
             col = g.mix(g.step(v, s.get("mid", .7), s.get("soft", .3)), col, alt)
+    if s.get("wear"):                                                                 # rubbed ridges and edges
+        col = g.mix(g.mul(g.step(g.add(cav, g.mul(noise(34, 3), 1.3)), .62, .30), s["wear"]), col, rgb(s["light"], 1.12))
     if kind == "face":                                                                # u, v = across and up from the middle of the head (v: 0 = 1.80)
         ax = g.m("ABSOLUTE", u); sq = lambda q: g.mul(q, q)
         oval = lambda cx, cz, rx, rz, x=ax: g.m("SQRT", g.add(sq(g.mul(g.sub(x, cx), 1 / rx)), sq(g.mul(g.sub(v, cz), 1 / rz))))
@@ -96,9 +98,9 @@ def color(nt, s):
         if s.get("cheek"): col = g.mix(g.mul(soft(oval(.046, -.040, .026, .018), .2, 1.2), s.get("cheekk", .35)), col, rgb(s["cheek"]))
         if sh: col = g.mix(g.mul(soft(oval(.0370, -.0090, .0300, .0190), .45, 1.05), s.get("shadek", .6)), col, rgb(sh))
         if s.get("lips"):
-            up = soft(oval(.0050, m + .0040, .0165, .0052), .80, 1.0); lo = soft(oval(0, m - .0058, .0165, .0068, u), .82, 1.0)
-            col = g.mix(g.mul(g.m("MAXIMUM", up, lo), .85), col, g.mix(g.step(v, m - .001, .004), shade(s["lips"], s["lipd"], s["lipl"]), rgb(s["lipd"], 1.6)))
-            col = g.mix(g.mul(soft(oval(0, m - .0002, .0205, .0011, u), .5, 1.0), .85), col, rgb(s["lipd"], .55))
+            lw = s.get("lipw", .0165); up = soft(oval(.0050 * lw / .0165, m + .0040, lw, .0052), .80, 1.0); lo = soft(oval(0, m - .0058, lw, .0068, u), .82, 1.0)
+            col = g.mix(g.mul(g.m("MAXIMUM", up, lo), s.get("lipk", .85)), col, g.mix(g.step(v, m - .001, .004), shade(s["lips"], s["lipd"], s["lipl"]), rgb(s["lipd"], 1.6)))
+            col = g.mix(g.mul(soft(oval(0, m - .0002, lw * 1.24, .0011, u), .5, 1.0), .85), col, rgb(s["lipd"], .55))
         for mx, mz, mr in s.get("moles", ()): col = g.mix(soft(oval(mx, mz, mr, mr, u), .7, 1.0), col, rgb(s["lipd"], .4))
     if s.get("low"):                                                                  # colour drifts towards the feet
         f = g.new("MapRange", clamp=True); nt.links.new(pos.outputs[2], f.inputs[0]); f.inputs[1].default_value = s.get("low_at", (.95, .15))[0]; f.inputs[2].default_value = s.get("low_at", (.95, .15))[1]
@@ -108,12 +110,40 @@ def color(nt, s):
     return col
 
 
+def bump(nt, s):
+    """Fine relief that is too small for the mesh (stitches, seams, weave, creases, grain) as a normal; None = smooth."""
+    b = s.get("bump")
+    if not b: return None
+    g = G(nt); pat = g.new("Attribute", attribute_name="pat"); sp = g.new("SeparateXYZ"); nt.links.new(pat.outputs["Vector"], sp.inputs[0]); u, v = sp.outputs[0], sp.outputs[1]
+    obj = g.new("TexCoord").outputs["Object"]; H = None
+    def noise(scale, detail=2, warp=0.0, rough_=.5):
+        n = g.new("TexNoise"); n.inputs["Scale"].default_value = scale; n.inputs["Detail"].default_value = detail; n.inputs["Roughness"].default_value = rough_; n.inputs["Distortion"].default_value = warp; nt.links.new(obj, n.inputs["Vector"]); return n.outputs["Fac"]
+    def plus(q):
+        nonlocal H
+        H = q if H is None else g.add(H, q)
+    if b.get("crease"):                                                               # sharp little folds: ridges of a warped noise (heights in units)
+        plus(g.mul(g.m("ABSOLUTE", g.sub(noise(b.get("size", 17), 2, 1.2), .5)), -.0125 * b["crease"])); plus(g.mul(g.m("ABSOLUTE", g.sub(noise(b.get("size", 17) * 2.3, 2, .8), .5)), -.0045 * b["crease"]))
+    if b.get("grain"): plus(g.mul(noise(230, 2), .0009 * b["grain"]))
+    if b.get("brush"): plus(g.mul(noise(70, 3, .4), .0016 * b["brush"]))
+    if s.get("kind") == "knit": plus(g.mul(g.m("SINE", g.mul(u, s["ribs"] * 6.2832)), .0011 * b.get("rib", 1)))
+    if s.get("kind") == "seam" and b.get("seam", 1):
+        a = g.m("ABSOLUTE", u); plus(g.mul(g.step(a, .0016, .0016), .0016)); plus(g.mul(g.sub(1, g.step(a, .0135, .0035)), .0012))       # groove between two raised seam allowances
+        plus(g.mul(g.mul(g.sub(1, g.step(g.m("ABSOLUTE", g.sub(a, .0075)), .0013, .0008)), g.step(g.m("FRACT", g.mul(v, 90)), .35, .08)), .0009))
+        plus(g.mul(g.mul(g.sub(1, g.step(a, .020, .014)), g.m("SINE", g.mul(v, 210))), .0005))                                            # puckered along the thread
+    if H is None: return None
+    n = g.new("Bump"); n.inputs["Strength"].default_value = b.get("k", 1.0); n.inputs["Distance"].default_value = 1.0; nt.links.new(H, n.inputs["Height"])
+    return n.outputs["Normal"]
+
+
 def material(name, s):
     m = bpy.data.materials.new(name); m.use_nodes = True; m.use_backface_culling = True   # like the game, so flipped faces show up here
     p = m.node_tree.nodes["Principled BSDF"]
     p.inputs["Base Color"].default_value = rgb(s["hex"]); p.inputs["Roughness"].default_value = s.get("rough", .7); p.inputs["Metallic"].default_value = s.get("metal", 0); p.inputs["Emission Strength"].default_value = s.get("glow", 0)
     m.node_tree.links.new(color(m.node_tree, s), p.inputs["Base Color"])
     if s.get("glow"): p.inputs["Emission Color"].default_value = rgb(s["hex"])
+    if s.get("lift"): p.inputs["Emission Color"].default_value = rgb(s["hex"]); p.inputs["Emission Strength"].default_value = s["lift"]      # stays readable in the shade
+    n = bump(m.node_tree, s)
+    if n is not None: m.node_tree.links.new(n, p.inputs["Normal"])
     return m
 
 

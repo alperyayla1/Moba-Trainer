@@ -69,6 +69,15 @@ namespace MobaTrainer.EditorTools
             mat.SetTexture("_MetallicGlossMap", Tex(maps + "_MetallicSmoothness.png", true));
             mat.EnableKeyword("_METALLICSPECGLOSSMAP");
             mat.SetFloat("_Smoothness", 0.85f);
+            // Optional: stitches, seams and creases of the cloth.
+            string bump = dir + maps + "_Normal.png";
+            if (AssetImporter.GetAtPath(bump) is TextureImporter ni)
+            {
+                if (ni.textureType != TextureImporterType.NormalMap) { ni.textureType = TextureImporterType.NormalMap; ni.SaveAndReimport(); }
+                mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(bump));
+                mat.SetFloat("_BumpScale", 1f);
+                mat.EnableKeyword("_NORMALMAP");
+            }
             mat.SetTexture("_EmissionMap", Tex(maps + "_Emission.png", false));
             mat.SetColor("_EmissionColor", Color.white * glow);
             mat.EnableKeyword("_EMISSION");

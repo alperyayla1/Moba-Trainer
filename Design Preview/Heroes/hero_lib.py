@@ -58,14 +58,15 @@ class Model:
         self.bones, self.mats, self.parts = bones, mats, []
         self.group = "Body"
         self.trust = False                                                            # True: faces already point outward, leave them alone
+        self.hint = None                                                              # how unwrap.py may flatten the next part
 
     # every part: verts, faces, material, allowed bones (weights by distance) or a fixed {bone: weight}
     def add(self, verts, faces, mat, bones, mirror=False, power=5, pat=None):   # pat: (across, along) per vertex, for stripes and seams
         assert mat in self.mats, mat
-        self.parts.append(([V(v) for v in verts], [tuple(f) for f in faces], mat, bones, self.group, power, pat, self.trust))
+        self.parts.append(([V(v) for v in verts], [tuple(f) for f in faces], mat, bones, self.group, power, pat, self.trust, self.hint))
         if mirror:
             mb = {flip_name(k): w for k, w in bones.items()} if isinstance(bones, dict) else [flip_name(x) for x in ([bones] if isinstance(bones, str) else bones)]
-            self.parts.append(([V((-v[0], v[1], v[2])) for v in verts], [tuple(reversed(f)) for f in faces], mat, mb, self.group, power, pat, self.trust))
+            self.parts.append(([V((-v[0], v[1], v[2])) for v in verts], [tuple(reversed(f)) for f in faces], mat, mb, self.group, power, pat, self.trust, self.hint))
 
     @staticmethod
     def _resample(rows, steps):
@@ -148,7 +149,7 @@ class Model:
         run = [0.0]
         for a, b in zip(rg, rg[1:]): run.append(run[-1] + (sum(a, V()) / n - sum(b, V()) / n).length)
         pat = [(k / n, run[i]) for i in range(m) for k in range(n)] + [(0.0, 0.0)] * (len(vs) - m * n)
-        self.add(vs, fs, mat, bones, mirror, power, pat)
+        self.hint = ("tube", n); self.add(vs, fs, mat, bones, mirror, power, pat); self.hint = None
         return rg
 
     def sheet(self, mat, grid, thick, bones, mirror=False, power=5):
@@ -179,7 +180,7 @@ class Model:
         run = [0.0]
         for i in range(1, r): run.append(run[-1] + (g[i][c // 2] - g[i - 1][c // 2]).length)
         pat = [(k / (c - 1), run[i]) for i in range(r) for k in range(c)] * 2
-        self.add(vs, fs, mat, bones, mirror, power, pat)
+        self.hint = ("sheet", c); self.add(vs, fs, mat, bones, mirror, power, pat); self.hint = None
 
     def arc_sheet(self, mat, pts, rad, arc, thick, bones, steps=None, sides=16, p=2.0, up=(0, -1, 0), mirror=False, power=5):
         self.sheet(mat, self.rings(pts, rad, steps, sides, p, up, arc), thick, bones, mirror, power)
@@ -719,15 +720,17 @@ def run_cycle(n, stride=.36, lift=.26, lean=11, bounce=.030, sink=.055, twist=9,
 
 # ---------------------------------------------------------------- bake and export
 
-def bake(objs, out, name, size=1024, paint=None):        # paint: material name -> function(node_tree) giving its colour socket
-    """One atlas for the objects: BaseColor (with soft baked shading), MetallicSmoothness, Emission."""
+def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None):   # paint / bump: material name -> function(node_tree) giving its colour / normal socket
+    """One atlas for the objects: BaseColor (with soft baked shading), MetallicSmoothness, Emission and, with bump, a tangent-space Normal map."""
     for o in bpy.data.objects: o.select_set(False)
     for o in objs: o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.0025, area_weight=.3)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    if layout: layout()
+    else:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.0025, area_weight=.3)
+        bpy.ops.object.mode_set(mode="OBJECT")
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.device = "CPU"
@@ -785,6 +788,7 @@ def bake(objs, out, name, size=1024, paint=None):        # paint: material name 
         for i, o in enumerate(objs):
             for q in bpy.data.objects: q.select_set(q == o)
             bpy.context.view_layer.objects.active = o
+            s.cycles.samples = 28 if kind == "BaseColor" and layout else 12 if kind == "BaseColor" else 2
             bpy.ops.object.bake(type="EMIT", use_clear=(i == 0))
         imgs[kind] = img
         if kind == "MetallicSmoothness":                                                       # smoothness goes to alpha
@@ -805,6 +809,20 @@ def bake(objs, out, name, size=1024, paint=None):        # paint: material name 
             imgs[kind] = img2
         im = imgs[kind]
         im.filepath_raw = os.path.join(out, f"{name}_{kind}.png"); im.file_format = "PNG"; im.save()
+    if bump:                                                                                   # stitches, weave and creases as a normal map
+        img = bpy.data.images.new(name + "_Normal", size, size, alpha=False); img.colorspace_settings.name = "Non-Color"
+        for m in mats:
+            nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new
+            bs, ou, ti = N("ShaderNodeBsdfDiffuse"), N("ShaderNodeOutputMaterial"), N("ShaderNodeTexImage"); ti.image = img; nt.nodes.active = ti; nt.links.new(bs.outputs[0], ou.inputs[0])
+            q = bump[m.name](nt) if m.name in bump else None
+            if q is not None: nt.links.new(q, bs.inputs["Normal"])
+        s.cycles.samples = 4
+        for i, o in enumerate(objs):
+            for q in bpy.data.objects: q.select_set(q == o)
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT", use_clear=(i == 0))
+        px = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(-1, 4); px[px[:, 2] < .55] = (.5, .5, 1, 1); img.pixels.foreach_set(px.ravel())      # faces seen edge-on have no direction
+        img.filepath_raw = os.path.join(out, f"{name}_Normal.png"); img.file_format = "PNG"; img.save(); imgs["Normal"] = img
     # one shared material that shows the result
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -814,6 +832,7 @@ def bake(objs, out, name, size=1024, paint=None):        # paint: material name 
     b = nt.nodes.new("ShaderNodeTexImage"); b.image = imgs["Emission"]; nt.links.new(b.outputs[0], p.inputs["Emission Color"]); p.inputs["Emission Strength"].default_value = 1.6
     c = nt.nodes.new("ShaderNodeTexImage"); c.image = imgs["MetallicSmoothness"]; inv = nt.nodes.new("ShaderNodeInvert")
     nt.links.new(c.outputs[0], p.inputs["Metallic"]); nt.links.new(c.outputs["Alpha"], inv.inputs["Color"]); nt.links.new(inv.outputs[0], p.inputs["Roughness"])
+    if bump: d = nt.nodes.new("ShaderNodeTexImage"); d.image = imgs["Normal"]; e = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(d.outputs[0], e.inputs["Color"]); nt.links.new(e.outputs[0], p.inputs["Normal"])
     for o in objs:
         o.data.materials.clear(); o.data.materials.append(m)
         o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))
