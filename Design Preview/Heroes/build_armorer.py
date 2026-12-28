@@ -127,7 +127,7 @@ for i in range(49):
 m.sheet("rib", [[p + d * (.004 + .010 * math.sin(math.pi * (j + .5) / 5)) + V((0, 0, -.034 + .012 * j)) for p, d in hem] for j in range(5)], .010, ["Spine", "Chest"], power=4)
 for s, sg in (("L", 1), ("R", -1)):
     E_, W_ = B["Forearm." + s][0], B["Hand." + s][0]
-    m.tube("cuff", [E_.lerp(W_, u) for u in (.885, .925, .985, 1.035)], [(.052, .052), (.047, .048), (.040, .041), (.036, .037)], ["Forearm." + s], steps=9, sides=26, hollow=.008)
+    m.tube("cuff", [E_.lerp(W_, u) for u in (.885, .925, .985, 1.035)], [(.048, .048), (.045, .046), (.040, .041), (.036, .037)], ["Forearm." + s], steps=9, sides=26, hollow=.008)
     m.tube("leather", [E_.lerp(W_, u) for u in (1.02, 1.12)], [(.032, .030), (.030, .027)], ["Forearm." + s, "Hand." + s], steps=4, sides=20, hollow=.004)
     g = m.limb_band("strap", jt, E_, W_, .34, .022, .005, .006, ["Forearm." + s], slant=.008, n=36, reach=.2)
     q = g[33 if sg > 0 else 3][1]; n = (q - E_.lerp(W_, .34)).normalized(); m.prim("box", "steel", q + n * .004, (.028, .030, .007), ["Forearm." + s], axis=n, bevel=.003)
@@ -160,8 +160,8 @@ def face_of(x, z, y=-1):
     h = ct.ray_cast(V((x, y, z)), V((0, 1, 0))); n = h[1] if h[1].y < 0 else -h[1]; return h[0], V((n.x * .6, n.y, n.z * .6)).normalized()
 def flat_spot(sg, r=.030):                                                            # the smoothest place on this side that looks forward
     best = None
-    for x in np.arange(.235, .345, .010):
-        for z in np.arange(1.300, 1.372, .009):
+    for x in np.arange(.205, .345, .010):
+        for z in np.arange(1.290, 1.372, .009):
             H = [ct.ray_cast(V((sg * x + a, -1, z + b)), V((0, 1, 0))) for a, b in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r), (r * .7, r * .7), (-r * .7, r * .7), (r * .7, -r * .7), (-r * .7, -r * .7))]
             if any(h[0] is None for h in H): continue
             Y = np.array([h[0].y for h in H]); A_ = np.array([(1, h[0].x, h[0].z) for h in H]); k, *_ = np.linalg.lstsq(A_, Y, rcond=None)

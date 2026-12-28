@@ -489,7 +489,7 @@ All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a
 - Walk speed follows the real ground speed, so the planted foot stays where it is.
 - Coat tails, straps, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
 
-**Looks (v47):** semi-realistic proportions instead of toy shapes, for all three heroes. About 170,000 to 187,000 triangles each.
+**Looks (v48):** semi-realistic proportions instead of toy shapes, for all three heroes. About 165,000 to 187,000 triangles each.
 - Armorer: see section 17.
 - Wayfarer: chestnut hair, golden scarf, long teal coat with gold edging, plated gauntlet and pauldron with focus stones on the right arm, tall boots. The blue entry is the same model with its own texture.
 - Arcanist: old rune scholar with long white hair and beard, indigo robe with gold bands, star-stitched mantle, rune stole, gnarled crystal staff, two floating rune stones.

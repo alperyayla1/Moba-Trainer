@@ -62,25 +62,26 @@ def jacket_cut(p):
     cuff = (p * [1, 1, 1] - 0)[:, 0] * 0 + (x - w[0]) * ax[0] + (y - w[1]) * ax[1] + (z - w[2]) * ax[2] + .022
     body = 1 - ramp(x, .215, .255)
     hem = np.where(x < .27, 1.075 - .035 * ramp(-y, 0, .12) - z, -1)
-    front = np.where(y < .02, (.150 + .030 * ramp(1.30 - z, 0, .25)) - x, -1)          # wide open at the front
+    front = np.where(y < .02, (.126 + .024 * ramp(1.30 - z, 0, .25)) - x, -1)          # wide open at the front
     return np.maximum(np.maximum(z - jacket_top(p), cuff), np.maximum(hem, front))
 
 
 @memo
 def jacket():
-    """Cropped jacket that has slipped to the elbows: one surface with full, gathered sleeves."""
+    """Cropped jacket that has slipped to the elbows: one surface with sleeves that stay close to the arms."""
     g = SYM(Vol((-.66, -.24, .94), (.66, .26, 1.52), .0114))
-    b = g.cone((0, .020, 1.50), (0, .020, 1.00), .205, .200, .78)
-    s = g.cone(off(lerp(A, E, .10), .012, 0, .010), off(lerp(A, E, .75), .012, .004, 0), .086, .098)
-    s = smin(s, g.cone(off(lerp(A, E, .75), .012, .004, 0), lerp(E, W, .42), .098, .088), .03)
-    s = smin(s, g.cone(lerp(E, W, .42), lerp(E, W, 1.05), .088, .046), .03)
-    v, f = largest(*trim(*g.mesh(smin(b, s, .045), None, 2), jacket_cut))
+    b = g.cone((0, .020, 1.50), (0, .020, 1.00), .176, .172, .78)
+    s = g.cone(off(lerp(A, E, .10), .006, 0, .005), off(lerp(A, E, .75), .006, .003, 0), .058, .062)
+    s = smin(s, g.cone(off(lerp(A, E, .75), .006, .003, 0), lerp(E, W, .42), .062, .056), .025)
+    s = smin(s, g.cone(lerp(E, W, .42), lerp(E, W, 1.05), .056, .041), .025)
+    b = smin(b, g.cone((.110, .062, 1.318), (.300, .026, 1.322), .078, .066), .035)       # cloth across the back joins body and sleeves
+    v, f = largest(*trim(*g.mesh(smin(b, s, .035), None, 2), jacket_cut))
     x, z = np.abs(v[:, 0]), v[:, 2]
     top = 1 - ramp(jacket_top(v) - z, .004, .030)
     w, e = np.array(W), np.array(E); ax = (w - e) / np.linalg.norm(w - e)
     cuff = 1 - ramp(-((x - w[0]) * ax[0] + (v[:, 1] - w[1]) * ax[1] + (z - w[2]) * ax[2] + .022), .004, .028)
     hem = .9 * (1 - ramp(z - 1.075, .0, .03)) * (x < .26)
-    return cloth(v, f, dummy(), np.clip(np.maximum(np.maximum(top, cuff), hem), 0, 1), frames=28, grow=.12, stiff=12, bend=.6, gravity=.45, gap=.006, relax=3)
+    return cloth(v, f, dummy(), np.clip(np.maximum(np.maximum(top, cuff), hem), 0, 1), frames=28, grow=.065, stiff=13, bend=.7, gravity=.45, gap=.005, relax=3)
 
 
 trousers.uses, tank.uses, jacket.uses = [trouser_cut, rest.__wrapped__, legs, torso, cloth, trim], [top_cut, torso, dummy, arm, legs, cloth, trim], [jacket_cut, jacket_top, dummy, torso, arm, legs, cloth, trim]
@@ -125,7 +126,7 @@ COLLAR = 121
 @memo
 def collar():
     """Fold-over collar along the slipped edge: a grid of 14 rows that rolls outward and settles on the sleeves."""
-    P = [(.176, -.100), (.205, -.116), (.265, -.104), (.325, -.060), (.348, .012), (.322, .086), (.262, .138), (.185, .172), (.095, .196), (0, .204)]
+    P = [(.160, -.080), (.196, -.092), (.255, -.080), (.312, -.046), (.336, .012), (.312, .070), (.254, .112), (.180, .138), (.092, .157), (0, .163)]
     P = P + [(-x, y) for x, y in P[::-1][1:]]
     P = _curve([(x, y, 0) for x, y in P], COLLAR)
     prof = [(-.010, -.026), (-.006, -.004), (.000, .016), (.008, .031), (.020, .038), (.034, .034), (.047, .023), (.059, .009), (.070, -.006), (.080, -.022), (.089, -.038), (.097, -.054), (.104, -.070), (.110, -.086)]
@@ -137,14 +138,14 @@ def collar():
             side = abs(2 * t - 1); down = j / (R - 1)
             k = .70 + .06 * ramp(side, .34, .60) - .10 * ramp(side, .80, .98)
             zt = float(jacket_top(np.array([[p[0], p[1], 0]]))[0]) + .006
-            fold = (.010 * np.sin(t * 47 + 1) + .006 * np.sin(t * 101)) * down
+            fold = (.006 * np.sin(t * 47 + 1) + .003 * np.sin(t * 101)) * down
             lap = .035 * ramp(side, .84, 1.0) * max(0, down - .35)                    # pointed lapels
-            v.append((p[0] + n[0] * (o * k + fold), p[1] + n[1] * (o * k + fold), zt + z * k - lap))
+            v.append((p[0] + n[0] * (o * k * .55 + fold), p[1] + n[1] * (o * k * .55 + fold), zt + z * k - lap))
     f = [(j * COLLAR + i, j * COLLAR + i + 1, (j + 1) * COLLAR + i + 1, (j + 1) * COLLAR + i) for j in range(R - 1) for i in range(COLLAR - 1)]
     pin = np.array([(1, 1, .9, .5, .2)[j] if j < 5 else 0 for j in range(R) for i in range(COLLAR)])
     a, b = jacket(), dummy(); o = len(a[0])
     rest = (np.vstack([a[0], b[0]]).astype(np.float32), list(a[1]) + [tuple(i + o for i in q) for q in b[1]])
-    return cloth(v, f, rest, pin, frames=26, grow=.09, stiff=13, bend=.9, gravity=1.3, gap=.008, relax=1)
+    return cloth(v, f, rest, pin, frames=26, grow=.05, stiff=13, bend=.9, gravity=1.3, gap=.007, relax=1)
 
 
 boot_mesh.uses, bootsole_mesh.uses, rest.uses = [boot], [boot], [torso, arm, legs]
