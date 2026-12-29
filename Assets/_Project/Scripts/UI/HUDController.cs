@@ -42,6 +42,7 @@ namespace MobaTrainer.UI
         private class SlotView
         {
             public GameAction action;
+            public GameObject root;
             public bool summoner;
             public Image frame;
             public Image cooldown;
@@ -70,6 +71,18 @@ namespace MobaTrainer.UI
             BuildSlots();
             RefreshKeys();
             lastLocked = !cam.Locked;
+        }
+
+        public Camera ArenaCamera => cameraController != null ? cameraController.GetComponent<Camera>() : null;
+
+        /// <summary>Hides everything that belongs to the hero (ability bar, weapons, camera lock) in the aim drills.</summary>
+        public void SetHeroBar(bool on)
+        {
+            if (abilityBar != null) abilityBar.gameObject.SetActive(on);
+            if (cameraIcon != null) cameraIcon.gameObject.SetActive(on);
+            if (cameraText != null) cameraText.gameObject.SetActive(on);
+            ArsenalHud arsenal = GetComponentInChildren<ArsenalHud>(true);
+            if (arsenal != null) arsenal.gameObject.SetActive(on);
         }
 
         /// <summary>Big centred text (countdown "3 2 1"); empty hides it.</summary>
@@ -112,6 +125,7 @@ namespace MobaTrainer.UI
         private void OnEnable()
         {
             if (InputManager.Instance != null) InputManager.Instance.BindingsChanged += RefreshKeys;
+            RefreshKeys();   // a key changed in the settings while the bar was hidden
         }
 
         private void OnDisable()
@@ -130,7 +144,6 @@ namespace MobaTrainer.UI
                 PlayerAbilities.Slot slot = abilities.slots[i];
                 var v = new SlotView { action = slot.action, summoner = slot.action == GameAction.Blink };
                 views[i] = v;
-                if (slot.ability == null) continue; // empty slots are not shown
 
                 if (v.summoner)
                 {
@@ -140,13 +153,15 @@ namespace MobaTrainer.UI
 
                 RectTransform root = UIFactory.Rect("Slot_" + slot.action, abilityBar);
                 UIFactory.Layout(root, slotSize, slotSize);
+                v.root = root.gameObject;
+                v.root.SetActive(slot.ability != null);   // built for every slot: the next hero may have an ability here
 
                 Image bg = UIFactory.Rounded(theme, root, "Background", v.summoner ? Palette.AccentSoft : Palette.Surface, theme.radiusButton);
                 UIFactory.Stretch(bg.rectTransform);
                 v.frame = UIFactory.Outline(theme, root, IdleFrame(v), theme.radiusButton);
 
                 // The bound key is the only label: Q / W / E / D or F.
-                v.key = UIFactory.Text(theme, root, "Key", "", theme.sizeTitle, Palette.Text, TextAlignmentOptions.Center, TextWeight.Heading);
+                v.key = UIFactory.Text(theme, root, "Key", "", theme.sizeTitle, Palette.Text, TextAlignmentOptions.CenterGeoAligned, TextWeight.Heading);   // by its outline: the Q has a long tail
                 UIFactory.Stretch(v.key.rectTransform);
 
                 v.cooldown = UIFactory.Image(root, "Cooldown", Palette.Hex(0x000000, 0.7f), theme.rounded);
@@ -164,6 +179,7 @@ namespace MobaTrainer.UI
                 Localization.Localizer.Exclude(v.seconds);
                 Localization.Localizer.Exclude(v.key);
             }
+            ArsenalHud.Create(theme, transform, abilities.GetComponent<ArsenalKit>());
         }
 
         private static Color IdleFrame(SlotView v) => v.summoner ? Palette.Accent.WithAlpha(0.45f) : Palette.Border;
@@ -224,6 +240,9 @@ namespace MobaTrainer.UI
             {
                 SlotView v = views[i];
                 if (v.key == null) continue;
+                bool used = abilities.slots[i].ability != null;
+                if (v.root.activeSelf != used) v.root.SetActive(used);
+                if (!used) continue;
                 float frac = abilities.CooldownFraction(i);
                 v.cooldown.fillAmount = frac;
                 int tenths = frac > 0f ? Mathf.CeilToInt(abilities.CooldownRemaining(i) * 10f) : 0;

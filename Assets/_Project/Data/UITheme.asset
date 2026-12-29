@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 142ffa7aa1dc7ea479008e18ae5f4dce, type: 3}
   m_Name: UITheme
   m_EditorClassIdentifier: Assembly-CSharp::MobaTrainer.UI.UITheme
-  fontRegular: {fileID: 11400000, guid: 5ec18689816b7da4f916b5456f51158c, type: 2}
-  fontMedium: {fileID: 11400000, guid: 5d4723593dfe93c4c8e13f1f9e5ac52b, type: 2}
-  fontSemibold: {fileID: 11400000, guid: 4b0154b52ad12674e97bb451271d9083, type: 2}
-  fontHeading: {fileID: 11400000, guid: fede478c5fef2c94ea5355d11161ddd5, type: 2}
-  fontDisplay: {fileID: 11400000, guid: ba2096ea2682b80438a4beb9d8c98343, type: 2}
+  fontRegular: {fileID: 11400000, guid: 3b9c7fbf934454e4793c0dfeda282963, type: 2}
+  fontMedium: {fileID: 11400000, guid: 3b9c7fbf934454e4793c0dfeda282963, type: 2}
+  fontSemibold: {fileID: 11400000, guid: fbe8d90decb55804f899fe33574a6f31, type: 2}
+  fontHeading: {fileID: 11400000, guid: 960ba8b23eeb32342adb8043a4a853d0, type: 2}
+  fontDisplay: {fileID: 11400000, guid: 960ba8b23eeb32342adb8043a4a853d0, type: 2}
   fontTitle: {fileID: 11400000, guid: 04eeb3ee11ebe214a8dbf26de60a2d50, type: 2}
   gradientLeft: {fileID: 21300000, guid: 652f39d3f696cde4e839a6ed325e746a, type: 3}
   rounded: {fileID: 21300000, guid: f96fc7e29d7ec9f4da83895ae93ea1bd, type: 3}
@@ -35,6 +35,13 @@ MonoBehaviour:
   diamondRing: {fileID: 21300000, guid: 5e5bb118bc5656b48ad82499ebd97b1c, type: 3}
   plaqueFill: {fileID: 21300000, guid: ccd42e2ef1d7a1f4fa104236fd58bc38, type: 3}
   plaqueTrim: {fileID: 21300000, guid: 88e3cd892ef04af4f8bbf774162e64fb, type: 3}
+  tornStrip: {fileID: 21300000, guid: 3e366fcdf44ba654b8b3c2fd63f486e9, type: 3}
+  tornPanel: {fileID: 21300000, guid: 121967742c0599549ba3a5d55d0f8e65, type: 3}
+  dotOn: {fileID: 21300000, guid: bc216b3db393d5146b03129c1db00fbf, type: 3}
+  dotOff: {fileID: 21300000, guid: d830e3ca344f86947a4fbaa0a32cd21e, type: 3}
+  knobOff: {fileID: 21300000, guid: 29e615f3a76ad8a4c948fab0392fe2c5, type: 3}
+  knobRing: {fileID: 21300000, guid: 8ca596ce86f55934ea29868c5a2fc030, type: 3}
+  lens: {fileID: 21300000, guid: 499fe2297f1a8f8438aa775c0e30e595, type: 3}
   icons:
   - {fileID: 21300000, guid: fabb03a36a165b64697c76e6a62987e8, type: 3}
   - {fileID: 21300000, guid: 5df7d8f0d0430b64fa659f473fc64e91, type: 3}

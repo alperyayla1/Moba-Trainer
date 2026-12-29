@@ -96,6 +96,12 @@ namespace MobaTrainer.UI
                     rows.Add((Loc.T("Time"), $"{secs / 60:00}:{secs % 60:00}", Palette.Text));
                     rows.Add((Loc.T("Accuracy"), Mathf.RoundToInt(r.Accuracy * 100f) + "%", Palette.Text));
                 }
+                else if (DrillProgress.IsAim(r.mode))
+                {
+                    SetStatus(Loc.F("Level {0}", r.difficulty), Palette.TextMuted);
+                    if (r.mode == "aim_switch") rows.Add((Loc.T("Targets"), r.kills.ToString(), Palette.Text));
+                    rows.Add((Loc.T(RunRecord.KeyRateLabel(r.mode)), Mathf.RoundToInt(r.Accuracy * 100f) + "%", Palette.Text));
+                }
             }
             if (newBest) rows.Add((Loc.T("Best"), Loc.T("NEW BEST"), Palette.Highlight));
             else rows.Add((Loc.T("Best"), Mathf.Max(previousBest, r.score).ToString("N0"), Palette.Text));

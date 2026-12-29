@@ -1,0 +1,123 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: HeroArcanistUpper
+  m_Mask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: Arcanist
+    m_Weight: 0
+  - m_Path: ArcanistRig
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/FloatA
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/FloatB
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtA1.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtA1.L/SkirtA2.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtA1.L/SkirtA2.L/SkirtA3.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtA1.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtA1.R/SkirtA2.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtA1.R/SkirtA2.R/SkirtA3.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtB1.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtB1.L/SkirtB2.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtB1.L/SkirtB2.L/SkirtB3.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtB1.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtB1.R/SkirtB2.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtB1.R/SkirtB2.R/SkirtB3.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtC1.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtC1.L/SkirtC2.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtC1.L/SkirtC2.L/SkirtC3.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtC1.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtC1.R/SkirtC2.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtC1.R/SkirtC2.R/SkirtC3.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtD1.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtD1.L/SkirtD2.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtD1.L/SkirtD2.L/SkirtD3.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtD1.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtD1.R/SkirtD2.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/SkirtD1.R/SkirtD2.R/SkirtD3.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/Spine
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.L
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L/Forearm.L
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L/Forearm.L/Hand.L
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L/Forearm.L/Sleeve.L
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.R
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R/Forearm.R
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R/Forearm.R/Hand.R
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R/Forearm.R/Hand.R/Staff
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R/Forearm.R/Sleeve.R
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Neck
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Neck/Head
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Neck/Head/Beard1
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Neck/Head/Beard1/Beard2
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Neck/Head/Hair1
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Spine/Chest/Neck/Head/Hair1/Hair2
+    m_Weight: 1
+  - m_Path: ArcanistRig/Root/Hips/Thigh.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/Thigh.L/Shin.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/Thigh.L/Shin.L/Foot.L
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/Thigh.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/Thigh.R/Shin.R
+    m_Weight: 0
+  - m_Path: ArcanistRig/Root/Hips/Thigh.R/Shin.R/Foot.R
+    m_Weight: 0

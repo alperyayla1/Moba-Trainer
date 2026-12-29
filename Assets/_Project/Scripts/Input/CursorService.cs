@@ -10,7 +10,7 @@ namespace MobaTrainer.Input
     public enum CursorState { Normal, Attack, Cast }
 
     /// <summary>
-    /// Game cursor, two modes (Settings > Controls):
+    /// Game cursor, two modes (Settings > Mouse):
     /// <list type="bullet">
     /// <item><b>System (default)</b>: a hardware cursor (Cursor.SetCursor, CursorMode.Auto) with our own art.
     /// It moves exactly like the Windows pointer, with zero extra latency. Like typical MOBA clients, the
@@ -37,6 +37,8 @@ namespace MobaTrainer.Input
         public Vector2 hotspot = new Vector2(0.094f, 0.063f);
 
         public bool GameplayMode { get; private set; }
+        /// <summary>First-person aim drills: the cursor is locked and hidden, the drill reads the raw mouse movement itself.</summary>
+        public bool LookMode { get; private set; }
         public Vector2 ScreenPosition { get; private set; }
         public bool Hardware => SettingsManager.Current.cursorMode == CursorModeSetting.System;
 
@@ -59,8 +61,15 @@ namespace MobaTrainer.Input
             if (Mouse.current != null) ScreenPosition = Mouse.current.position.ReadValue();
         }
 
-        public void SetGameplayMode(bool gameplay)
+        public void SetGameplayMode(bool gameplay, bool look = false)
         {
+            if (LookMode != look)
+            {
+                LookMode = look;
+                if (look) Cursor.lockState = CursorLockMode.Locked;
+                else if (!Hardware) Cursor.lockState = gameplay ? CursorLockMode.Locked : CursorLockMode.None;   // (hardware: set every frame)
+                if (cursorRect != null) cursorRect.gameObject.SetActive(!look && !Hardware);
+            }
             if (GameplayMode == gameplay) return;
             GameplayMode = gameplay;
             Mouse mouse = Mouse.current;
@@ -87,6 +96,13 @@ namespace MobaTrainer.Input
             SettingsData s = SettingsManager.Current;
 
             if (s.cursorMode != appliedMode) SwitchMode(s.cursorMode);
+            if (LookMode)
+            {
+                if (!Application.isFocused) return;
+                Cursor.visible = false;
+                if (Cursor.lockState != CursorLockMode.Locked) Cursor.lockState = CursorLockMode.Locked;
+                return;
+            }
 
             if (Hardware)
             {

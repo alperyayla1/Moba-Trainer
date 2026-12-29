@@ -11,6 +11,12 @@ namespace MobaTrainer.Gameplay
         SelfShield = 4,       // instant shield on self
         ShiftBolt = 5,        // blink toward cursor, then a homing bolt at the nearest enemy
         ChargedBeam = 6,      // hold to charge (range grows, caster slowed), release: delayed piercing beam
+        // Armorer (see ArsenalKit, which runs these):
+        ConeVolley = 7,       // cone in front, then an off-hand attack at everyone it hit
+        Barrage = 8,          // channel while moving: rapid attacks with alternating weapons
+        Shackle = 9,          // roots every enemy carrying the weight debuff, any distance
+        Sentry = 10,          // turret at the target point that copies the off-hand weapon
+        WeaponSwap = 11,      // swaps the two hands, never interrupts anything
     }
 
     /// <summary>Data for one player ability. Generic names only — no names from existing games.</summary>
@@ -77,6 +83,14 @@ namespace MobaTrainer.Gameplay
         public float chargeSelfSlow = 0.4f;
         [Tooltip("After release the caster is locked (no move, attack, cast or Blink) this long; the beam lands at the end of it.")]
         public float releaseLock = 0.528f;
+
+        [Header("Armorer")]
+        [Tooltip("The effect leaves from where the cast STARTED, even if you blinked during the cast time.")]
+        public bool castFromStart;
+        [Tooltip("ConeVolley: total cone angle in degrees.")]
+        public float coneAngle = 40f;
+        [Tooltip("Projectile colour (alpha 0 = the default look).")]
+        public Color projectileColor = new Color(0f, 0f, 0f, 0f);
 
         [Header("Extreme Survivor scaling (0/0 = the mode's default per-slot ratios)")]
         public float survivorADRatio;

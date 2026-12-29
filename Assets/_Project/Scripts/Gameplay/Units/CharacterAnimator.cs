@@ -68,6 +68,7 @@ namespace MobaTrainer.Gameplay
 
         private void OnAbilityCast(int slot, AbilityDefinition ability, Vector3 point)
         {
+            if (ability.shape == AbilityShape.WeaponSwap || ability.shape == AbilityShape.Barrage) return;
             if (ability.castTime <= 0f) squash = 1f; // blink pops
         }
 

@@ -18,7 +18,14 @@ namespace MobaTrainer.Gameplay
             public string displayName = "Hero";
             public GameObject model;
             public Renderer[] flashRenderers;
+            [Tooltip("E may be empty (Armorer): the hero has none and its HUD slot is hidden.")]
             public AbilityDefinition q, w, e;
+            [Tooltip("Uses the five-weapon ArsenalKit (Armorer).")]
+            public bool arsenal;
+            [Tooltip("Soft sound of a basic attack (clip in Resources/SFX); empty = none, or played by the kit.")]
+            public string attackSound = "";
+            [Tooltip("Height of the health bar above the ground (higher for a taller model).")]
+            public float healthBarHeight = 2.95f;
 
             [Header("Base stats (game scale: 1 unit = 100 MOBA units)")]
             public float maxHealth = 600f;
@@ -100,10 +107,17 @@ namespace MobaTrainer.Gameplay
             Hero h = heroes[index];
             if (abilities.slots.Length > 0 && h.q != null) abilities.slots[0].ability = h.q;
             if (abilities.slots.Length > 1 && h.w != null) abilities.slots[1].ability = h.w;
-            if (abilities.slots.Length > 2 && h.e != null) abilities.slots[2].ability = h.e;
+            if (abilities.slots.Length > 2) abilities.slots[2].ability = h.e;
             abilities.CancelAiming();
             if (unit != null && h.flashRenderers != null && h.flashRenderers.Length > 0) unit.SetFlashRenderers(h.flashRenderers);
             ApplyStats(h);
+            if (unit != null && unit.healthBar != null)
+            {
+                Transform bar = unit.healthBar.transform;
+                bar.localPosition = new Vector3(bar.localPosition.x, h.healthBarHeight, bar.localPosition.z);
+            }
+            var kit = GetComponent<ArsenalKit>();
+            if (kit != null) kit.SetActive(h.arsenal);   // after the slots: the kit puts the held weapon's skill on Q
 
             bool changed = Current != index;
             Current = index;

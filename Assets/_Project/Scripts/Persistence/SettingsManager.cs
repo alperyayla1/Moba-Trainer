@@ -94,9 +94,27 @@ namespace MobaTrainer.Persistence
                 _ => FullScreenMode.FullScreenWindow,
             };
 #if !UNITY_EDITOR
-            if (Screen.fullScreenMode != mode) Screen.fullScreenMode = mode;
+            // Fullscreen always runs at the screen's own resolution. Without this the player keeps whatever size it was
+            // last started with, and a smaller picture stretched over the screen makes every text blurry.
+            int width = Display.main.systemWidth, height = Display.main.systemHeight;
+            if (mode == FullScreenMode.Windowed)
+            {
+                if (Screen.fullScreenMode == mode) return;   // leave a window the size the player gave it
+                width = Mathf.RoundToInt(width * 0.75f);
+                height = Mathf.RoundToInt(height * 0.75f);
+            }
+            else if (Screen.fullScreenMode == mode && Screen.width == width && Screen.height == height) return;
+            if (requested == (width, height, mode) && Time.frameCount - requestedFrame < 30) return;   // takes effect a few frames later
+            requested = (width, height, mode);
+            requestedFrame = Time.frameCount;
+            Screen.SetResolution(width, height, mode);
 #endif
         }
+
+#if !UNITY_EDITOR
+        private (int, int, FullScreenMode) requested;
+        private int requestedFrame;
+#endif
 
         private void OnApplicationQuit() => SaveIfDirty();
         private void OnDisable() => SaveIfDirty(); // also covers leaving Play mode in the editor

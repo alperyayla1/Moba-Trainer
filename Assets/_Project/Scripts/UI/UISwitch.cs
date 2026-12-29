@@ -5,14 +5,17 @@ using UnityEngine.UI;
 
 namespace MobaTrainer.UI
 {
-    /// <summary>iOS-style on/off switch: pill track + sliding knob, animated on unscaled time.</summary>
+    /// <summary>On/off switch: dark pill with a knob that slides and turns from a dash into a tick, animated on unscaled time.</summary>
     [RequireComponent(typeof(Button))]
     public class UISwitch : MonoBehaviour
     {
         public Image track;
-        public RectTransform knob;
-        public float travel = 20f;
+        public Image knob;
+        public Sprite knobOn, knobOff;
+        public float travel = 24f;
         public float duration = 0.14f;
+
+        private static readonly Color TrackOff = Palette.Hex(0x1D1719), TrackOn = Palette.Hex(0x57181E);
 
         public bool IsOn { get; private set; }
         public event Action<bool> Changed;
@@ -46,8 +49,14 @@ namespace MobaTrainer.UI
         private void Apply()
         {
             float e = t * t * (3f - 2f * t);
-            if (knob != null) knob.anchoredPosition = new Vector2(Mathf.Lerp(-travel * 0.5f, travel * 0.5f, e), 0f);
-            if (track != null) track.color = Color.Lerp(Palette.BorderStrong, Palette.Accent, e);
+            if (knob != null)
+            {
+                knob.rectTransform.anchoredPosition = new Vector2(Mathf.Lerp(-travel * 0.5f, travel * 0.5f, e), 0f);
+                Sprite face = e >= 0.5f ? knobOn : knobOff;
+                if (face != null) knob.sprite = face;
+                knob.color = Color.Lerp(Palette.TextMuted, Palette.Accent, e);
+            }
+            if (track != null) track.color = Color.Lerp(TrackOff, TrackOn, e);
         }
     }
 }

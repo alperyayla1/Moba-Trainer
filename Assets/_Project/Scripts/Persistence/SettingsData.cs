@@ -29,11 +29,20 @@ namespace MobaTrainer.Persistence
         Raw = 1,      // locked OS cursor + virtual cursor from raw mouse delta
     }
 
+    /// <summary>One champion's own copy of the combat and cast settings. Unused while <see cref="own"/> is false.</summary>
+    [Serializable]
+    public class ChampionSettings
+    {
+        public bool own;
+        public CastMode[] castModes;
+        public bool attackMoveOnCursor, attackMoveOnKeyPress, queueAbilities, autoAttackWhenIdle, showRangeOnAttackMove;
+    }
+
     /// <summary>Everything in settings.json. Add fields with defaults; bump <see cref="version"/> when migrating.</summary>
     [Serializable]
     public class SettingsData
     {
-        public const int CurrentVersion = 7;
+        public const int CurrentVersion = 8;
         public const int CastSlotCount = 5; // Q W E R D (F is always self-cast)
 
         public int version = CurrentVersion;
@@ -78,6 +87,10 @@ namespace MobaTrainer.Persistence
         /// <summary>Per drill (skillshot, dodge, mixed, minimap): chosen level and highest unlocked level (1-10).</summary>
         public int[] drillLevel = { 1, 1, 1, 1 };
         public int[] drillUnlocked = { 1, 1, 1, 1 };
+        /// <summary>Aim drills: chosen level 1-10 of each (all open).</summary>
+        public int[] aimLevel = { 3, 3, 3, 3, 3 };
+        /// <summary>Aim drills: how fast the mouse turns the view (the usual first-person shooter scale).</summary>
+        public float aimSensitivity = 2f;
         public float cursorScale = 1f;
 
         // Camera
@@ -92,13 +105,86 @@ namespace MobaTrainer.Persistence
         public bool queueAbilities = false;
         public bool autoAttackWhenIdle = true;
         public bool showRangeOnAttackMove = true;
-        /// <summary>Played character: 0 = Wayfarer anime look, 1 = Wayfarer classic look, 2 = Arcanist (artillery mage). See HeroRoster.</summary>
+        /// <summary>Played character: 0 = Wayfarer, 1 = Arcanist (artillery mage), 2 = Armorer (five weapons), 3 = Wayfarer (anime), 4 = Wayfarer (Tripo). See HeroRoster.</summary>
         public int hero = 0;
+
+        // The combat and cast settings above count for every champion; one that was set up on its own uses these instead.
+        public const int HeroCount = 5;
+        public ChampionSettings[] champions = NewChampions();
+
+        private static ChampionSettings[] NewChampions()
+        {
+            var c = new ChampionSettings[HeroCount];
+            for (int i = 0; i < c.Length; i++) c[i] = new ChampionSettings();
+            return c;
+        }
+
+        /// <summary>The settings a champion plays with (index -1 = the ones for all champions).</summary>
+        public ChampionSettings For(int champion)
+        {
+            if (champion >= 0 && champion < champions.Length && champions[champion].own) return champions[champion];
+            return new ChampionSettings
+            {
+                castModes = castModes, attackMoveOnCursor = attackMoveOnCursor, attackMoveOnKeyPress = attackMoveOnKeyPress,
+                queueAbilities = queueAbilities, autoAttackWhenIdle = autoAttackWhenIdle, showRangeOnAttackMove = showRangeOnAttackMove,
+            };
+        }
+
+        /// <summary>
+        /// Changes one combat or cast setting. Champion -1 = for all champions at once, also those with settings of their own;
+        /// otherwise only for that champion.
+        /// </summary>
+        public void Change(int champion, Action<ChampionSettings> change)
+        {
+            if (champion >= 0 && champion < champions.Length)
+            {
+                ChampionSettings c = champions[champion];
+                if (!c.own)
+                {
+                    c = For(-1);
+                    c.castModes = (CastMode[])castModes.Clone();
+                    c.own = true;
+                    champions[champion] = c;
+                }
+                change(c);
+                if (SameAsAll(c)) champions[champion] = new ChampionSettings();   // back in line with the others
+                return;
+            }
+            ChampionSettings all = For(-1);
+            change(all);
+            attackMoveOnCursor = all.attackMoveOnCursor;
+            attackMoveOnKeyPress = all.attackMoveOnKeyPress;
+            queueAbilities = all.queueAbilities;
+            autoAttackWhenIdle = all.autoAttackWhenIdle;
+            showRangeOnAttackMove = all.showRangeOnAttackMove;
+            for (int i = 0; i < champions.Length; i++)
+            {
+                if (!champions[i].own) continue;
+                change(champions[i]);
+                if (SameAsAll(champions[i])) champions[i] = new ChampionSettings();
+            }
+        }
+
+        private bool SameAsAll(ChampionSettings c)
+        {
+            for (int i = 0; i < castModes.Length; i++) if (c.castModes[i] != castModes[i]) return false;
+            return c.attackMoveOnCursor == attackMoveOnCursor && c.attackMoveOnKeyPress == attackMoveOnKeyPress && c.queueAbilities == queueAbilities
+                && c.autoAttackWhenIdle == autoAttackWhenIdle && c.showRangeOnAttackMove == showRangeOnAttackMove;
+        }
+
+        // What counts right now, for the champion being played.
+        private ChampionSettings Own => champions != null && hero >= 0 && hero < champions.Length && champions[hero].own ? champions[hero] : null;
+        public bool AttackMoveOnCursor => Own?.attackMoveOnCursor ?? attackMoveOnCursor;
+        public bool AttackMoveOnKeyPress => Own?.attackMoveOnKeyPress ?? attackMoveOnKeyPress;
+        public bool QueueAbilities => Own?.queueAbilities ?? queueAbilities;
+        public bool AutoAttackWhenIdle => Own?.autoAttackWhenIdle ?? autoAttackWhenIdle;
+        public bool ShowRangeOnAttackMove => Own?.showRangeOnAttackMove ?? showRangeOnAttackMove;
 
         public CastMode GetCastMode(int slot)
         {
-            if (castModes == null || slot < 0 || slot >= castModes.Length) return CastMode.Quick;
-            return castModes[slot];
+            CastMode[] modes = Own?.castModes ?? castModes;
+            if (modes == null || slot < 0 || slot >= modes.Length) return CastMode.Quick;
+            return modes[slot];
         }
 
         public void Sanitize()
@@ -116,6 +202,8 @@ namespace MobaTrainer.Persistence
                 serverTick = true;
                 cursorSensitivity = MobaTrainer.Core.SensitivityConverter.FromOtherGame(otherGameSensitivity);
             }
+            if (version < 8 && hero > 0) hero--;   // v8: the second Wayfarer entry is gone
+            hero = Mathf.Clamp(hero, 0, HeroCount - 1);
             if (drillLevel == null || drillLevel.Length != 4) drillLevel = new[] { 1, 1, 1, 1 };
             if (drillUnlocked == null || drillUnlocked.Length != 4) drillUnlocked = new[] { 1, 1, 1, 1 };
             for (int i = 0; i < 4; i++)
@@ -123,6 +211,9 @@ namespace MobaTrainer.Persistence
                 drillUnlocked[i] = Mathf.Clamp(drillUnlocked[i], 1, DrillProgress.MaxLevel);
                 drillLevel[i] = Mathf.Clamp(drillLevel[i], 1, drillUnlocked[i]);
             }
+            if (aimLevel == null || aimLevel.Length != DrillProgress.AimIds.Length) aimLevel = new[] { 3, 3, 3, 3, 3 };
+            for (int i = 0; i < aimLevel.Length; i++) aimLevel[i] = Mathf.Clamp(aimLevel[i], 1, DrillProgress.AimLevels);
+            aimSensitivity = Clamp(aimSensitivity, 0.1f, 10f);
             if (version < 2) cursorStyle = CursorStyle.Arrow; // v2 UI redesign: modern arrow cursor by default
             if (version < 3 && castModes != null)
             {
@@ -139,6 +230,15 @@ namespace MobaTrainer.Persistence
                 }
                 castModes = fixedModes;
             }
+            if (champions == null || champions.Length != HeroCount)
+            {
+                // The roster grew or shrank: champions that are still there keep their own settings.
+                ChampionSettings[] all = NewChampions();
+                for (int i = 0; champions != null && i < Mathf.Min(champions.Length, HeroCount); i++) all[i] = champions[i];
+                champions = all;
+            }
+            for (int i = 0; i < champions.Length; i++)
+                if (champions[i] == null || (champions[i].own && (champions[i].castModes == null || champions[i].castModes.Length != CastSlotCount))) champions[i] = new ChampionSettings();
             cursorSensitivity = Clamp(cursorSensitivity, 0.02f, 3.5f);
             simulatedLatencyMs = simulatedLatencyMs < 0 ? 0 : (simulatedLatencyMs > 150 ? 150 : simulatedLatencyMs);
             cameraFov = Clamp(cameraFov, 32f, 50f);

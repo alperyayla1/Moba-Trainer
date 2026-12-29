@@ -576,7 +576,9 @@ namespace MobaTrainer.ExtremeSurvivor
         {
             var slots = player.Abilities.slots;
             for (int i = 0; i < slots.Length && i < 3; i++) if (slots[i].ability == ability) return i;
-            return -1;
+            // The Armorer's skills keep hitting after the weapon left the Q slot; each has its own ratio.
+            ArsenalKit kit = player.Abilities.kit;
+            return kit != null && kit.Owns(ability) ? 0 : -1;
         }
 
         private void AbilityHitHandler(AbilityDefinition ability, Unit hit, float baseDamage)
@@ -591,13 +593,13 @@ namespace MobaTrainer.ExtremeSurvivor
         private void AttackLandedHandler(Unit target, float dealt)
         {
             if (!Running || items == null) return;
-            items.OnAttackHit(target, dealt);
+            items.OnAttackHit(target, dealt, PlayerSkillSystem.Instance.OnHitPower);
         }
 
         protected override void OnAbilityCast(int slot, AbilityDefinition ability, Vector3 point)
         {
             if (IsSkillshot(ability)) record.casts++;
-            items?.OnSkillCast(slot);
+            if (ability.shape != AbilityShape.WeaponSwap) items?.OnSkillCast(slot);   // a weapon swap is no skill
         }
 
         protected override void OnSkillshotResolved(AbilityDefinition ability, Unit hit)
@@ -607,7 +609,7 @@ namespace MobaTrainer.ExtremeSurvivor
 
         /// <summary>Aimed abilities that count toward accuracy (Wayfarer Q/W, Arcanist Q/W/E).</summary>
         private static bool IsSkillshot(AbilityDefinition a) =>
-            a != null && (a.shape == AbilityShape.LinearSkillshot || a.shape == AbilityShape.ChargedBeam || a.shape == AbilityShape.CircleSkillshot);
+            a != null && (a.shape == AbilityShape.LinearSkillshot || a.shape == AbilityShape.ChargedBeam || a.shape == AbilityShape.CircleSkillshot || a.shape == AbilityShape.ConeVolley);
 
         protected override void OnMarkDetonated(Unit target, float burst)
         {

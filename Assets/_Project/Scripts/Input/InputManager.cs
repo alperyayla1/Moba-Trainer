@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using MobaTrainer.Persistence;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
 namespace MobaTrainer.Input
@@ -25,9 +27,26 @@ namespace MobaTrainer.Input
 
         public bool IsRebinding => rebindOperation != null;
 
-        /// <summary>True while rebinding and for a couple of frames afterwards, so the key that
-        /// ended a rebind (e.g. Esc) doesn't also trigger gameplay/menu shortcuts.</summary>
-        public bool SuppressShortcuts => IsRebinding || Time.frameCount - lastRebindFrame <= 2;
+        /// <summary>True while rebinding or typing into a text field and for a couple of frames afterwards, so the
+        /// key that ended it (e.g. Esc) doesn't also trigger gameplay/menu shortcuts.</summary>
+        public bool SuppressShortcuts
+        {
+            get
+            {
+                if (IsTyping) lastRebindFrame = Time.frameCount;
+                return IsRebinding || Time.frameCount - lastRebindFrame <= 2;
+            }
+        }
+
+        private static bool IsTyping
+        {
+            get
+            {
+                EventSystem events = EventSystem.current;
+                GameObject selected = events != null ? events.currentSelectedGameObject : null;
+                return selected != null && selected.TryGetComponent(out TMP_InputField field) && field.isFocused;
+            }
+        }
 
         private readonly InputAction[] actions = new InputAction[GameActionInfo.Count];
         private InputActionRebindingExtensions.RebindingOperation rebindOperation;

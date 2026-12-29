@@ -243,6 +243,18 @@ namespace MobaTrainer.Gameplay
             stunVisuals.Clear();
         }
 
+        // Hits that ArsenalKit resolves itself, reported through the same events as everything else.
+        public void NotifyAttackLanded(Unit target, float dealt, float onHitPower = 1f)
+        {
+            OnHitPower = onHitPower;
+            AttackLanded?.Invoke(target, dealt);
+            OnHitPower = 1f;
+        }
+        /// <summary>Strength of on-hit effects for the attack being reported by <see cref="AttackLanded"/> (skills that attack may use less than 1).</summary>
+        public float OnHitPower { get; private set; } = 1f;
+        public void NotifyAbilityHit(AbilityDefinition ability, Unit target, float baseDamage) => AbilityHit?.Invoke(ability, target, baseDamage);
+        public void NotifyResolved(AbilityDefinition ability, Unit hitOrNull) => SkillshotResolved?.Invoke(ability, hitOrNull);
+
         // ------------------------------------------------------------------ simulation
 
         private void Update()
@@ -374,11 +386,13 @@ namespace MobaTrainer.Gameplay
         private Color Tint(AbilityDefinition a)
         {
             if (a == null) return attackColor;
+            if (a.projectileColor.a > 0f) return a.projectileColor;      // the Armorer: one colour per weapon
             if (a.marksTarget || a.shape == AbilityShape.ShiftBolt) return Palette.SpellGold;
             return a.shape == AbilityShape.LinearSkillshot && a.stunMax <= 0f ? shotColor : arcaneColor;
         }
 
-        private static void Style(Transform v, Vector3 position, Vector3 direction, SpellLook look, float hitWidth, float tail, Color color, float sparks)
+        /// <summary>Dresses a pooled projectile (also used by <see cref="ArsenalKit"/>).</summary>
+        public static void Style(Transform v, Vector3 position, Vector3 direction, SpellLook look, float hitWidth, float tail, Color color, float sparks)
         {
             v.GetComponent<SpellVisual>().Show(look, position, direction, hitWidth, tail, color, sparks);
         }

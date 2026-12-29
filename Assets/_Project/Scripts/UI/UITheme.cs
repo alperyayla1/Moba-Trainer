@@ -20,19 +20,19 @@ namespace MobaTrainer.UI
 
     public enum TextWeight
     {
-        Regular = 0,   // Montserrat Regular (body)
-        Medium = 1,    // Montserrat Medium
-        Semibold = 2,  // Montserrat SemiBold
-        Heading = 3,   // Cinzel SemiBold (menu items, section titles)
-        Display = 4,   // Cinzel Bold (big titles)
+        Regular = 0,   // body
+        Medium = 1,    // body, values and buttons
+        Semibold = 2,  // body, a little heavier
+        Heading = 3,   // menu items, section titles
+        Display = 4,   // big titles
         Title = 5,     // Pirata One (game name, condensed blackletter)
     }
 
-    /// <summary>Red-on-black theme: Cinzel for titles, Montserrat for body, rounded shapes, generated line icons.</summary>
+    /// <summary>Red-on-black theme: IM Fell English SC for every text, rounded shapes, torn paper, generated line icons.</summary>
     [CreateAssetMenu(menuName = "MOBA Trainer/UI Theme", fileName = "UITheme")]
     public class UITheme : ScriptableObject
     {
-        [Header("Fonts: Montserrat (body) + Cinzel (display)")]
+        [Header("Fonts: IM Fell English SC (SIL OFL), tuned per use by the scene builder")]
         public TMP_FontAsset fontRegular;
         public TMP_FontAsset fontMedium;
         public TMP_FontAsset fontSemibold;
@@ -68,6 +68,17 @@ namespace MobaTrainer.UI
         [Tooltip("Chamfered plate, 9-sliced (22 px corners).")]
         public Sprite plaqueFill;
         public Sprite plaqueTrim;
+
+        [Header("Settings screen (Art/UI/Ornate, white, tinted in code)")]
+        [Tooltip("Strip of torn paper behind the selected category.")]
+        public Sprite tornStrip;
+        [Tooltip("Sheet of torn paper behind the section under the mouse, 9-sliced (40 px borders).")]
+        public Sprite tornPanel;
+        public Sprite dotOn;
+        public Sprite dotOff;
+        public Sprite knobOff;
+        public Sprite knobRing;
+        public Sprite lens;
 
         [Header("Icons (indexed by UIIcon)")]
         public Sprite[] icons = new Sprite[0];

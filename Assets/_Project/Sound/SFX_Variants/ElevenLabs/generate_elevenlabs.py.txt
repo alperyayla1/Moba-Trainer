@@ -1,0 +1,134 @@
+"""Game sounds from ElevenLabs sound effects (v3), softened for the game.
+
+  python generate_elevenlabs.py.txt <raw folder> <output folder> [name ...]
+
+Needs ELEVENLABS_API_KEY in the environment (never written anywhere), numpy and scipy. Costs about 40 credits
+per second of sound. Existing raw files are reused, so only delete the ones you want to generate again.
+"""
+import io, json, os, sys, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, sosfiltfilt
+
+SOFT = " Soft, gentle, rounded, quiet and pleasant. One-shot game sound, dry, no voice, no music, no harsh highs."
+# name: (seconds to generate, seconds kept, prompt)
+SOUNDS = {
+    # Wayfarer
+    "cast_q": (0.8, 0.55, "A muffled warm magic bolt leaving the hand: a short low breathy whoosh, dark and mellow, with a soft round pluck."),
+    "cast_e": (0.8, 0.60, "A quick step through silk and air: a soft fabric swish followed by a small warm glassy ping."),
+    "blink": (0.6, 0.35, "A tiny teleport: a very short breathy puff of air with a soft low pop."),
+    # Arcanist
+    "mage_q_charge": (2.0, 1.80, "Magic energy gathering: a mellow mid-pitched singing-bowl tone that slowly swells and rises, with soft air around it."),
+    "mage_q": (1.0, 0.80, "A released beam of warm magic: a smooth deep whoosh with a mellow airy tail."),
+    "mage_w_fall": (0.7, 0.55, "A small glowing orb gently falling: a quiet descending airy whistle, mellow and breathy."),
+    "mage_w_land": (0.9, 0.65, "A soft magic orb landing on cloth: a rounded muffled thump with a warm mellow chime tail."),
+    "mage_e": (0.9, 0.65, "A soft ball of magic thrown: a rounded airy whoosh with a mellow bell-like hint."),
+    # Armorer
+    "arm_longsight": (0.9, 0.55, "A muffled long-range air rifle shot: a soft low puff with a smooth airy trail."),
+    "arm_leech": (2.6, 1.75, "A steady run of eight soft muffled air pistol pops over gentle flowing air."),
+    "arm_anchor": (1.0, 0.80, "A heavy weight settling: a soft deep thud with a muffled short chain rattle."),
+    "arm_cinder": (0.9, 0.80, "A gentle burst of flame: a soft warm fire whoosh that fades quickly."),
+    "arm_halo": (0.9, 0.70, "A small brass machine set down: a soft wooden tap, a light mechanical click, a mellow metallic hum."),
+    "arm_swap": (0.6, 0.36, "Swapping two tools in leather holsters: a soft leather rustle and a small muffled click."),
+    "arm_catch": (0.6, 0.22, "Catching a light metal ring in a gloved hand: a soft muffled tap with a tiny mellow ring."),
+    "arm_drain": (0.8, 0.50, "Life flowing back: a soft warm breath drawn inwards with a very faint low heartbeat."),
+    "arm_discs": (0.8, 0.55, "Several light metal rings thrown together: a soft airy spinning whirr with a mellow muffled shimmer."),
+    # Basic attacks: heard all the time, so short and very quiet
+    "atk_wayfarer": (0.5, 0.26, "A tiny spark of magic flicked from the fingertips: one very short soft airy tick."),
+    "atk_arcanist": (0.6, 0.30, "A small water bubble pops under water, once: a low round muffled bloop."),
+    "atk_longsight": (0.5, 0.30, "One distant muffled air rifle shot: a very short soft puff."),
+    "atk_leech": (0.5, 0.22, "One soft muffled air pistol pop, very short and dull."),
+    "atk_anchor": (0.6, 0.36, "One heavy soft low thump of a padded cannon, very short and deep."),
+    "atk_cinder": (0.6, 0.36, "One very short soft puff of flame from a small torch."),
+    "atk_halo": (0.6, 0.36, "One light metal ring thrown: a very short soft spinning whirr."),
+    # Enemies and Extreme Survivor
+    "enemy_cast": (0.8, 0.60, "An enemy caster lets go of a dark magic orb: a short low soft breathy whoosh."),
+    "beam_charge": (1.4, 1.20, "Light energy building up: a mellow mid-pitched singing-bowl tone with soft air that slowly swells and rises."),
+    "beam_fire": (1.4, 1.10, "A wide beam of light released: a deep smooth airy whoosh that slowly fades."),
+    "pillar": (1.1, 0.90, "A pillar of fire rising from the ground: a soft deep rumbling whoosh of flame that fades."),
+    "item_pick": (0.7, 0.45, "Picking up a small treasure: a soft wooden tap with one warm mellow chime."),
+    "shield_block": (0.6, 0.36, "A magic shield absorbs a hit: a soft muffled glassy thud."),
+    "stasis": (0.9, 0.65, "Time stands still: a soft low bell tone with a gentle frosty shimmer."),
+    "boss_death": (2.0, 1.80, "A giant stone creature falls apart: a soft deep rumble with muffled falling rocks that fades slowly."),
+    # Aim drills
+    "aim_shot": (0.6, 0.16, "A finger taps once on a wooden table through a cloth: one low dull knock."),
+    "aim_hit": (0.5, 0.20, "One tiny soft round bubble pop with a warm mellow tone, very short."),
+    "aim_tick": (0.5, 0.10, "One tiny soft wooden tick, very short and quiet."),
+}
+
+def generate(name, raw):
+    path = raw / (name + ".wav")
+    if path.exists():
+        return name + ": reused"
+    seconds, _, prompt = SOUNDS[name]
+    body = json.dumps({"text": prompt + SOFT, "duration_seconds": seconds, "prompt_influence": 0.5, "model_id": "eleven_text_to_sound_v3"}).encode()
+    error = ""
+    for fmt in ("wav_44100", "wav_24000"):          # 44.1 kHz needs a higher plan
+        req = urllib.request.Request("https://api.elevenlabs.io/v1/sound-generation?output_format=" + fmt, body,
+                                     {"xi-api-key": os.environ["ELEVENLABS_API_KEY"], "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                path.write_bytes(r.read())
+                return f"{name}: {fmt}, cost {r.headers.get('character-cost', '?')}"
+        except urllib.error.HTTPError as e:
+            error = f"{e.code} {e.read()[:300].decode(errors='replace')}"
+            if e.code not in (400, 401, 402, 403, 422): break
+    return f"{name}: FAILED {error}"
+
+def heard(x, rate):
+    """RMS level the way the ear weighs it (A-weighting)."""
+    f = np.fft.rfftfreq(len(x), 1 / rate)
+    w = 12194 ** 2 * f ** 4 / ((f ** 2 + 20.6 ** 2) * np.sqrt((f ** 2 + 107.7 ** 2) * (f ** 2 + 737.9 ** 2)) * (f ** 2 + 12194 ** 2)) * 1.2589
+    return np.sqrt(np.mean(np.fft.irfft(np.fft.rfft(x) * w, len(x)) ** 2)) + 1e-9
+
+def join_orb(out):
+    """Arcanist W: the orb lands 0.528 s after the key press, so the thump is placed exactly there."""
+    rate, fall = wavfile.read(out / "mage_w_fall.wav")
+    _, land = wavfile.read(out / "mage_w_land.wav")
+    env = np.convolve(np.abs(land.astype(float)), np.ones(rate // 200), "same")
+    at = max(0, int(0.528 * rate) - int(np.argmax(env)))
+    x = np.zeros(max(len(fall), at + len(land)))
+    x[:len(fall)] += fall * 0.55
+    x[at:at + len(land)] += land
+    wavfile.write(out / "mage_w.wav", rate, np.clip(x, -32767, 32767).astype(np.int16))
+    for part in ("fall", "land"): (out / f"mage_w_{part}.wav").unlink()
+
+def soften(name, raw, out):
+    rate, x = wavfile.read(raw / (name + ".wav"))
+    x = x.astype(np.float64) / (np.iinfo(x.dtype).max if x.dtype.kind == "i" else 1.0)
+    if x.ndim > 1: x = x.mean(axis=1)
+    x -= x.mean()
+    level = np.convolve(np.abs(x), np.ones(rate // 200) / (rate // 200), "same")
+    start = max(0, int(np.argmax(level > level.max() * 0.06)) - rate // 250)      # starts right on the key press
+    x = x[start:start + int(SOUNDS[name][1] * rate)]
+    if name == "mage_q_charge":                                                    # a struck bowl played backwards: swells while you hold Q
+        x = x[::-1].copy()
+        env = np.convolve(np.abs(x), np.ones(rate // 10) / (rate // 10), "same") + 1e-6
+        x *= np.linspace(0.3, 1, len(x)) / env                                     # heard from the first moment
+    if name == "arm_leech":                                                        # one pop, repeated on the eight shots of the barrage
+        pop, x = x[:int(0.2 * rate)] * np.linspace(1, 0, int(0.2 * rate)) ** 0.5, np.zeros(int(1.75 * rate))
+        for i in range(8):
+            at = int(i * 1.75 / 8 * rate)
+            n = min(len(pop), len(x) - at)
+            x[at:at + n] += pop[:n] * (1.0 if i % 2 == 0 else 0.75)
+    x = sosfiltfilt(butter(1, 4500, "low", fs=rate, output="sos"), x)
+    x = sosfiltfilt(butter(2, 90, "high", fs=rate, output="sos"), x)               # rumble that small speakers can't play
+    a, b = rate // 200, int(min(0.18, SOUNDS[name][1] * 0.4) * rate)
+    x[:a] *= np.linspace(0, 1, a)
+    x[-b:] *= np.cos(np.linspace(0, np.pi / 2, b)) ** 2
+    x *= 10 ** (-25 / 20) / heard(x, rate)                                         # same loudness for all
+    peak = np.abs(x).max()
+    limit = 10 ** (-5 / 20)
+    if peak > limit: x = np.tanh(x / limit * 0.9) * limit
+    wavfile.write(out / (name + ".wav"), rate, (x * 32767).astype(np.int16))
+
+if __name__ == "__main__":
+    raw, out = Path(sys.argv[1]), Path(sys.argv[2])
+    names = sys.argv[3:] or list(SOUNDS)
+    with ThreadPoolExecutor(2) as pool:
+        for line in pool.map(lambda n: generate(n, raw), names): print(line, flush=True)
+    for n in names:
+        if (raw / (n + ".wav")).exists(): soften(n, raw, out)
+    if (out / "mage_w_fall.wav").exists() and (out / "mage_w_land.wav").exists(): join_orb(out)

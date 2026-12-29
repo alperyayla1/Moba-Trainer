@@ -1,7 +1,7 @@
 // Fill-progress telegraph: the area up to _Fill (along uv.y: radius for discs, length for lines,
 // distance from apex for cones) is drawn solid, the rest faint, with a bright leading edge. The true
 // border of the area is a crisp bright line, because that is what the player has to read.
-// _RectSize = (width, length) for line shapes, 0 for round ones (set by GroundMarker).
+// _RectSize = (width, length) for line shapes, (0, 0, half angle) for cones, 0 for circles (set by GroundMarker).
 Shader "MobaTrainer/Telegraph"
 {
     Properties
@@ -74,10 +74,11 @@ Shader "MobaTrainer/Telegraph"
                 }
                 else
                 {
-                    float r = length(IN.pos);
-                    border = (1 - r) * IN.scale;
+                    float r = length(IN.pos), radius = r / max(d, 1e-3) * IN.scale;     // uv.y runs 0..1 along the radius
+                    border = (1 - d) * radius;
+                    if (_RectSize.z > 0) border = min(border, r * IN.scale * sin(max(_RectSize.z - atan2(abs(IN.pos.x), IN.pos.y), 0)));
                     flow = vn(IN.pos * IN.scale * 1.6 + float2(_Time.y * 0.35, -_Time.y * 0.25));
-                    lead = saturate(1 - abs(d - _Fill) * IN.scale / 0.22);
+                    lead = saturate(1 - abs(d - _Fill) * radius / 0.22);
                 }
                 border = max(border, 0);
                 float fw = max(fwidth(border), 1e-4);

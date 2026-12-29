@@ -42,6 +42,9 @@ MonoBehaviour:
   chargeMaxHold: 4
   chargeSelfSlow: 0.5
   releaseLock: 0.528
+  castFromStart: 0
+  coneAngle: 40
+  projectileColor: {r: 0, g: 0, b: 0, a: 0}
   survivorADRatio: 0
   survivorAPRatio: 0.45
   castSound: mage_e

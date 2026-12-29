@@ -6,8 +6,8 @@ using UnityEngine;
 namespace MobaTrainer.Audio
 {
     /// <summary>
-    /// Gameplay sounds (our own synthesized clips in Resources/SFX): your casts, enemy casts,
-    /// beams and pillars, getting hit. No death sounds except the Extreme Survivor boss.
+    /// Gameplay sounds (clips in Resources/SFX, made with ElevenLabs): your casts and basic attacks, enemy casts,
+    /// beams and pillars. No death sounds except the Extreme Survivor boss.
     /// Volume follows Settings (master × effects). Created automatically, nothing to place in the scene.
     /// </summary>
     public class GameSfx : MonoBehaviour
@@ -51,8 +51,7 @@ namespace MobaTrainer.Audio
         {
             player = FindFirstObjectByType<PlayerController>();
             if (player == null || player.Abilities == null) return;
-            // Q cast (CC0 Kenney source, reworked); W, E and Blink were generated with ElevenLabs
-            // (all takes are in Sound/SFX_Variants/ElevenLabs).
+            // Q/W/E cast sounds + Blink (ElevenLabs, see Sound/SFX_Variants/ElevenLabs).
             player.Abilities.ChargeStarted += (slot, ability) =>
             {
                 if (ability != null && !string.IsNullOrEmpty(ability.chargeSound)) Play(ability.chargeSound, 0.7f);
@@ -68,6 +67,12 @@ namespace MobaTrainer.Audio
                     case 2: Play("cast_e", 0.6f); break;
                     case 3: Play("blink", 0.65f); break;
                 }
+            };
+            HeroRoster roster = player.GetComponent<HeroRoster>();
+            player.Attack.AttackCommitted += target =>
+            {
+                string sound = roster != null && roster.CurrentHero != null ? roster.CurrentHero.attackSound : null;
+                if (!string.IsNullOrEmpty(sound)) Play(sound, 0.4f);
             };
             // No sound for enemies taking damage (by design): only your casts, enemy skills and getting hit.
             // No sound when you take damage (for now).

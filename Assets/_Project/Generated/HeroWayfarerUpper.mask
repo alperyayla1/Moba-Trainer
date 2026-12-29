@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: HeroWayfarerUpper
+  m_Mask: 01000000010000000100000001000000010000000100000001000000010000000100000001000000010000000100000001000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: Wayfarer
+    m_Weight: 0
+  - m_Path: WayfarerRig
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Spine
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.L
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L/Forearm.L
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.L/UpperArm.L/Forearm.L/Hand.L
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.R
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R/Forearm.R
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Clavicle.R/UpperArm.R/Forearm.R/Hand.R
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Neck
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Neck/Head
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Scarf1
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Scarf1/Scarf2
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/Spine/Chest/Scarf1/Scarf2/Scarf3
+    m_Weight: 1
+  - m_Path: WayfarerRig/Root/Hips/TailA1.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailA1.L/TailA2.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailA1.L/TailA2.L/TailA3.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailA1.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailA1.R/TailA2.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailA1.R/TailA2.R/TailA3.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailB1.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailB1.L/TailB2.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailB1.L/TailB2.L/TailB3.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailB1.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailB1.R/TailB2.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/TailB1.R/TailB2.R/TailB3.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Thigh.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Thigh.L/Shin.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Thigh.L/Shin.L/Foot.L
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Thigh.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Thigh.R/Shin.R
+    m_Weight: 0
+  - m_Path: WayfarerRig/Root/Hips/Thigh.R/Shin.R/Foot.R
+    m_Weight: 0

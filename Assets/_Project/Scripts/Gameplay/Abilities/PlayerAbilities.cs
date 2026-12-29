@@ -59,6 +59,9 @@ namespace MobaTrainer.Gameplay
         private int heldSlot = -1;
         private Vector3 cursor;
 
+        /// <summary>The weapon kit while the Armorer is played, else null.</summary>
+        [NonSerialized] public ArsenalKit kit;
+
         private void Awake()
         {
             self = GetComponent<Unit>();
@@ -72,6 +75,9 @@ namespace MobaTrainer.Gameplay
             targetingSlot = heldSlot = -1;
             castingSlot = -1;
             queuedSlot = -1;
+            castingAbility = null;
+            heldBackSlot = -1;
+            swapQueued = false;
             chargingSlot = -1;
             chargeTimer = 0f;
             lockTimer = 0f;
@@ -80,6 +86,7 @@ namespace MobaTrainer.Gameplay
             CastCount = 0;
             if (indicator != null) indicator.HideAbility();
             if (shieldBubble != null) shieldBubble.SetActive(false);
+            if (kit != null) kit.ResetKit();
         }
 
         /// <summary>Reduces every running ability cooldown (Blink excluded) by <paramref name="seconds"/>.</summary>
@@ -147,6 +154,14 @@ namespace MobaTrainer.Gameplay
                 if (IsCharging && slot.action != GameAction.Blink) continue;
 
                 if (slot.cooldown > 0f)
+                {
+                    // The swap is queued when pressed in the last half second of its cooldown.
+                    if (slot.ability.shape == AbilityShape.WeaponSwap && slot.cooldown <= SwapQueueWindow) { swapQueued = true; continue; }
+                    if (UIAudio.Instance != null) UIAudio.Instance.PlayError();
+                    continue;
+                }
+
+                if (kit != null && !kit.CanCast(slot.ability))
                 {
                     if (UIAudio.Instance != null) UIAudio.Instance.PlayError();
                     continue;
@@ -315,6 +330,18 @@ namespace MobaTrainer.Gameplay
 
         // ------------------------------------------------------------------ casting
 
+        /// <summary>Captured at the start: a weapon swap during the cast time changes what sits on the slot.</summary>
+        private AbilityDefinition castingAbility;
+        private Vector3 castOrigin;
+
+        // Pressed during an attack windup that can't be cancelled any more: cast right after the shot.
+        private int heldBackSlot = -1;
+        private AbilityDefinition heldBackAbility;
+        private Vector3 heldBackPoint;
+
+        private const float SwapQueueWindow = 0.5f;
+        private bool swapQueued;
+
         private int castingSlot = -1;
         private int queuedSlot = -1;
         private Vector3 queuedPoint;
@@ -354,11 +381,32 @@ namespace MobaTrainer.Gameplay
             AbilityDefinition a = slot.ability;
             if (motor.ScenarioMobilityBlocked && (a.shape == AbilityShape.Blink || a.shape == AbilityShape.Dash || a.shape == AbilityShape.ShiftBolt)) return;
 
+            if (kit != null)
+            {
+                if (!kit.CanCast(a)) return;
+                if (a.shape == AbilityShape.WeaponSwap)
+                {
+                    // Interrupts nothing: windups, casts, channels and move orders all carry on. Its cooldown is fixed.
+                    slot.cooldown = a.cooldown;
+                    CastCount++;
+                    AbilityCast?.Invoke(slotIndex, a, point);
+                    kit.Execute(a, self.Position, transform.forward, 0f, point);
+                    return;
+                }
+                if (a.castTime > 0f && attack.IsLockedIn)
+                {
+                    heldBackSlot = slotIndex;
+                    heldBackAbility = a;
+                    heldBackPoint = point;
+                    return;
+                }
+            }
+
             // Only instant abilities (e.g. blink) may overlap another cast. Others are dropped, or
             // queued to fire right after the current cast when "Queue abilities" is on.
             if (IsCasting && a.castTime > 0f)
             {
-                if (SettingsManager.Current.queueAbilities && slotIndex != castingSlot)
+                if (SettingsManager.Current.QueueAbilities && a != castingAbility)
                 {
                     queuedSlot = slotIndex;
                     queuedPoint = point;
@@ -372,18 +420,21 @@ namespace MobaTrainer.Gameplay
             float dist = dir.magnitude;
             Vector3 dirN = dist > 0.001f ? dir / dist : transform.forward;
 
-            attack.CancelWindup();
+            attack.CancelWindup(true);
             slot.cooldown = a.cooldown * cooldownScale;
             CastCount++;
             AbilityCast?.Invoke(slotIndex, a, point);
+            kit?.OnCastStarted(a);     // pays the ammo; may already put the next weapon in hand
 
             if (a.castTime <= 0f)
             {
-                Execute(a, dirN, dist, point);
+                Execute(a, origin, dirN, dist, point);
                 return;
             }
 
             castingSlot = slotIndex;
+            castingAbility = a;
+            castOrigin = origin;
             castTimer = a.castTime;
             castDir = dirN;
             castDist = dist;
@@ -394,8 +445,9 @@ namespace MobaTrainer.Gameplay
 
         private void FinishCast()
         {
-            AbilityDefinition a = slots[castingSlot].ability;
+            AbilityDefinition a = castingAbility;
             castingSlot = -1;
+            castingAbility = null;
             motor.Paused = false;
 
             // The target POINT is locked at key press, not the direction: if you blinked during the
@@ -404,7 +456,8 @@ namespace MobaTrainer.Gameplay
             dir.y = 0f;
             float dist = dir.magnitude;
             Vector3 dirN = dist > 0.6f ? dir / dist : castDir;
-            Execute(a, dirN, dist, castPoint);
+            if (a.castFromStart) Execute(a, castOrigin, castDir, castDist, castPoint);
+            else Execute(a, self.Position, dirN, dist, castPoint);
 
             if (queuedSlot >= 0)
             {
@@ -414,9 +467,8 @@ namespace MobaTrainer.Gameplay
             }
         }
 
-        private void Execute(AbilityDefinition a, Vector3 dirN, float dist, Vector3 point)
+        private void Execute(AbilityDefinition a, Vector3 origin, Vector3 dirN, float dist, Vector3 point)
         {
-            Vector3 origin = self.Position;
             switch (a.shape)
             {
                 case AbilityShape.LinearSkillshot:
@@ -448,12 +500,28 @@ namespace MobaTrainer.Gameplay
                     }
                     break;
                 }
+                case AbilityShape.ConeVolley:
+                case AbilityShape.Barrage:
+                case AbilityShape.Shackle:
+                case AbilityShape.Sentry:
+                    kit?.Execute(a, origin, dirN, dist, point);
+                    break;
                 case AbilityShape.SelfShield:
                     self.AddShield(a.shieldAmount, a.shieldDuration);
                     shieldTimer = a.shieldDuration;
                     if (shieldBubble != null) shieldBubble.SetActive(true);
                     FxSystem.Instance?.Flash(origin, 1.3f, Color.white.WithAlpha(0.8f), 0.3f);
                     break;
+            }
+        }
+
+        private void TryQueuedSwap()
+        {
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i].ability == null || slots[i].ability.shape != AbilityShape.WeaponSwap || slots[i].cooldown > 0f) continue;
+                swapQueued = false;
+                if (self.IsAlive) Cast(i, cursor);
             }
         }
 
@@ -465,6 +533,17 @@ namespace MobaTrainer.Gameplay
             for (int i = 0; i < slots.Length; i++)
             {
                 if (slots[i].cooldown > 0f) slots[i].cooldown -= dt;
+            }
+
+            if (kit != null)
+            {
+                if (heldBackSlot >= 0 && !attack.IsLockedIn)
+                {
+                    int s = heldBackSlot;
+                    heldBackSlot = -1;
+                    if (self.IsAlive && slots[s].ability == heldBackAbility && slots[s].cooldown <= 0f) Cast(s, heldBackPoint);
+                }
+                if (swapQueued) TryQueuedSwap();
             }
 
             if (castingSlot >= 0)

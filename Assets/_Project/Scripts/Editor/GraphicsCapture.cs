@@ -135,9 +135,9 @@ namespace MobaTrainer.EditorTools
             Wait(40); while (Waiting) { Keep(flow); yield return null; }
 
             // Arcanist.
-            roster.Apply(2);
+            roster.Apply(1);
             player.ResetPlayer(from);
-            AbilityDefinition beam = roster.heroes[2].q;
+            AbilityDefinition beam = roster.heroes[1].q;
             PlayerSkillSystem.Instance.CastBeam(player.Unit, beam, from, Vector3.right, 12f, MobaTrainer.Core.Palette.SpellArcane);
             Wait(20); while (Waiting) { Keep(flow); yield return null; }
             Shot("20_mage_q_charge", view);
@@ -154,6 +154,34 @@ namespace MobaTrainer.EditorTools
             Wait(34); while (Waiting) { Keep(flow); yield return null; }
             Shot("24_mage_e", view);
             Wait(50); while (Waiting) { Keep(flow); yield return null; }
+
+            // Every hero of the roster, standing and in the middle of Q.
+            for (int h = 0; h < roster.heroes.Length; h++)
+            {
+                roster.Apply(h);
+                player.ResetPlayer(from);
+                Wait(25); while (Waiting) { Keep(flow); yield return null; }
+                Shot("50_hero" + h, (new Vector3(-5f, 6.5f, -13f), new Vector3(42f, 0f, 0f)));
+            }
+            // The Armorer's five weapons: a basic attack and the weapon's Q on a dummy.
+            roster.Apply(2);
+            var kit = player.GetComponent<ArsenalKit>();
+            for (int w = 0; w < ArsenalData.Count; w++)
+            {
+                player.ResetPlayer(from);
+                victim.transform.position = from + new Vector3(4.6f, 0f, 0.4f);
+                kit.EquipForPractice((ArsenalWeapon)w);
+                Wait(10); while (Waiting) { Keep(flow); yield return null; }
+                player.Attack.OrderAttack(victim);
+                Wait(16); while (Waiting) { Keep(flow); victim.transform.position = from + new Vector3(4.6f, 0f, 0.4f); yield return null; }
+                Shot("6" + w + "_arm_attack", view);
+                player.Attack.OrderHold();
+                Wait(25); while (Waiting) { Keep(flow); yield return null; }
+                Cast(player, 0, victim.Position);
+                Wait(31); while (Waiting) { Keep(flow); victim.transform.position = from + new Vector3(4.6f, 0f, 0.4f); yield return null; }
+                Shot("6" + w + "_arm_q", view);
+                Wait(60); while (Waiting) { Keep(flow); yield return null; }
+            }
 
             // Enemy skills.
             EnemySkillSystem es = EnemySkillSystem.Instance;

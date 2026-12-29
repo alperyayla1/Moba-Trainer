@@ -239,7 +239,7 @@ Feedback on v2: too much text; wants a more graphical, modern menu with a **red-
 **Audio:** click only. MusicManager is not placed in the scene.
 
 
-## 11. Design direction v4 (2026-09-30) - current
+## 11. Design direction v4 (2026-09-30) - type replaced in section 19
 Feedback: Inter looked robotic; wants a real menu (no command line), nothing useless on screen, a modern atmospheric look.
 
 **Type:**
@@ -351,7 +351,8 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 **Characters:**
 - An original low-poly "Wayfarer": travel coat, scarf, satchel, and a glowing focus stone in the right hand.
 - Player look: blue and gold. Sparring partners: crimson.
-- Animation is fully procedural (`CharacterAnimator`):
+- The heroes have been modelled in Blender since v45 (section 18). Enemies and dummies still use this simple rig.
+- Its animation is fully procedural (`CharacterAnimator`):
   - run cycle driven by real ground speed;
   - idle breathing;
   - attack arm raise during windup, plus recoil;
@@ -428,3 +429,109 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 - Stats page per drill: runs, best, average of the last 10, key rate (accuracy / dodge rate / win rate), a chart of the last 20 scores with the best highlighted, the latest 6 runs, and total minutes trained.
 
 **Menu:** Practice / Drills / Stats / Settings / Quit.
+
+
+## 17. The Armorer (2026-12-28): five-weapon marksman
+
+Third hero (Settings > Game > Champion). An original character: a gunslinger with messy blue hair (our own mid blue, two small purple strands: one over the forehead, one at the side) and pure white skin, a choker, headphones around the neck, a black tank top closed up to the neck and a chest strap under a slim black jacket with a silver cross and red blocks on the sleeve, two small belts hanging from its hem, baggy cargos with netting on one thigh, striped webbing on the hips, combat boots and a narrow stepped cleaver on the back (decoration only). Few, calm colours; the black of the jacket keeps readable folds and the trousers stay plum. Drawn 25% larger than the other heroes (`ArmorerSize`) so the outfit reads well from the game camera; hitbox and ranges are the same. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+
+**Weapons (v51):** one family, polished moonstone blades around a slim dark core, wound grips with a small crescent hook. Longsight: needle-thin slit rifle, green tip. Leech: scythe pistol with a long and a short crescent, red edges. Anchor: ring cannon with a violet orb and two horns. Cinder: pistol opening into a wide crescent mouth, blue. Halo: throwing star with four hooked blades. Sentry: the star on three curved blades. The same colours are used for shots, marks and the HUD (`ArsenalData.Colors`); thrown discs are small stars (`MeshFactory.Chakram`).
+
+**Rotation:** two weapons in hand, three on the rack, 20 charges each (the reference has 50; shorter here so the rotation comes up more often). An attack costs 1, Q costs 10 (or whatever is left). Only Q and W: no E and no R. An empty weapon goes to the back of the rack; the next one takes its hand, its Q waits 1.5 s and W is blocked for 1 s. Each weapon keeps its own Q cooldown.
+
+| Weapon | Attack | Q |
+|---|---|---|
+| Longsight | +1 range | Long Shot: line, marks. The next attack on a marked enemy reaches 18, uses the off-hand, uses up all marks (+30 each) and costs no charge |
+| Leech | instant, heals 8% of the damage (20% on skills), overheal becomes a shield; a red streak flies from the target to the hero; windup can't be cancelled | Barrage: 1.75 s, +25% speed, alternating weapons, off-hand first; every hit triggers on-hit effects (items) at 25% strength |
+| Anchor | slow 30% easing to 15% | Shackle: roots every slowed enemy 1 s, also with the shot still in the air |
+| Cinder | 110% on the target itself (also when it stands alone), fan behind it 81% | Fan Fire: cone, then an off-hand attack at everyone hit |
+| Halo | disc must come back first; catching it resets the attack. Attack rate therefore depends on the distance (v55, measured, no stacked discs): 2.8x normal at the target, 1.6x at 2, about normal at 4, 0.8x at full range | Sentry: copies the off-hand. Skills with Halo collect discs (up to 20, 5 s) that raise its damage; they fly along with every throw and the HUD shows the bonus in percent |
+
+**Off-hand effects on the skills:** the off-hand's full on-hit effect comes along on four of the five Qs.
+
+| Off-hand | What it adds to Long Shot's follow-up, Barrage, Fan Fire and Sentry |
+|---|---|
+| Longsight | marks (not on Long Shot: there the main weapon shoots instead) |
+| Leech | heals |
+| Anchor | slows and makes the target shackle-able |
+| Cinder | splash behind the target |
+| Halo | collects discs from skills; the Long Shot follow-up throws a disc that comes back as one too |
+
+Shackle has no off-hand effect, as in the reference.
+
+**Cancel rules (only with this kit, `PlayerAttack.kit`):**
+- A move order cancels a windup, except in its last 1/30 s: then the shot fires and the order runs right after.
+- W interrupts nothing. A swap during a windup keeps the old weapon's shot; a swap during Fan Fire changes the volley.
+- A skill pressed in a windup that can't be cancelled any more is cast right after the shot. Barrage (no cast time) cuts it off.
+- Fan Fire leaves from where the cast started, Long Shot from where you are at the end (Blink during the cast).
+- W pressed in the last 0.5 s of its cooldown is queued.
+
+**Tuning:** `ArsenalData.cs` and `BuildArmorerSkills()`. Balanced against the Wayfarer (v54), attack damage 44.67 because the reference hero also gains attack damage with his levels. Measured in the game on one target at the drills' attack speed: Wayfarer 203 damage per second, Armorer 196 over a full rotation (before: 125); first 3 s 600 against 475 (before: 289); the twelve measured weapon pairs lie between 114 and 213. Cooldowns are shortened except the swap. The drills' 2x attack speed counts as +100% bonus attack speed (8 Barrage shots, faster disc return and Sentry).
+
+**Our own calls (no reference number):** fan length and angle behind a Cinder hit, marked-shot speed, Extreme Survivor ratios. Not in: sentry health (nothing here attacks sentries), critical hits, mana.
+
+**Sounds:** all hero sounds (skills and, since v54, the basic attacks of every hero and weapon, the life steal and the thrown discs), the enemy, survivor and aim drill sounds come from ElevenLabs sound effects v3, softened (highs cut from 4.5 kHz, equal perceived loudness). The script reads the key from `ELEVENLABS_API_KEY`; it is never stored. Prompts and script: `Sound/SFX_Variants/ElevenLabs/generate_elevenlabs.py.txt`. The Arcanist's W thump sits at 0.528 s, when the orb lands.
+
+**Code:** `ArsenalKit` (rules), `ArsenalData` (numbers, names, combos), `ArsenalHud`, `MobaTrainerSetup.Armorer.cs` (weapons in the hands, skills). An empty E slot is built and hidden in the HUD, because the next hero may have one.
+
+## 18. Heroes from Blender (2026-12-28)
+
+All heroes were redrawn and animated in Blender 4.5: Wayfarer, Arcanist and Armorer with five weapons and the sentry. All are original designs.
+
+| Hero | Clips besides Idle, Walk, Stop, Attack, Blink, Hit, Death |
+|---|---|
+| Wayfarer | Bolt (Q), Wave (W), Shift (E) |
+| Arcanist | Charge (Q held, loop), Beam (Q released), RuneBlast (W), ShockOrb (E) |
+| Armorer | StandLongsight, StandLeech, StandAnchor, StandCinder, StandHalo (loops), LongShot, Barrage (loop), Shackle, FanFire, Sentry, Swap |
+
+**Rules of the animation (`HeroAnimator`):**
+- The hit frame of a clip lands exactly when the windup or cast ends, whatever the attack speed.
+- A cancelled attack drops its clip at once. Moving after the shot cuts the follow-through, so orb-walking looks crisp.
+- An upper body layer keeps an action going while the legs run (Barrage, Charge, right after a shot).
+- Walk speed follows the real ground speed, so the planted foot stays where it is.
+- Armorer walk (v55, `stride` in `hero_lib.py`): short steps on one line, the legs open to about a third of his height. The trunk stays upright with a straight back and the chin level (the rounded back of v53 looked hunched and is gone); hips and shoulders turn against each other. The right arm keeps its gun beside the hip, the left hand floats in front of the belt and follows a moment late. The clip is played at the speed its feet cover (`ArmorerWalkSpeed`, printed by `build_armorer.py`), so a planted foot stays where it is.
+- Armorer stances (v55, `STANCES` in `build_armorer.py`): `Idle` is the ready pose right after a move or an action. After `stanceDelay` (0.6 s) he stands up straight in the stance of the weapon in his main hand: Longsight with the rifle upright against the shoulder; Leech with the weight on the left leg and the blade raised beside the chest; Anchor with the feet apart, the heavy cannon hanging and the left fist on the hip; Cinder wide and side-on with the burner over the shoulder; Halo with the feet close together and the disc held out in front. Each breathes in its own time. `HeroAnimator.stances` holds the clip names in weapon order (built from the clips called Stand + weapon); changing the weapon while standing blends straight over. Heroes without these clips stay in `Idle`.
+- Running (Wayfarer and Arcanist, v51, `run_cycle` in `hero_lib.py`): arms swing against the legs, hips and shoulders turn against each other, the body dips on the landing foot. Every other start begins with the other foot.
+- Weight (v51, looks only): the body swings into a new direction within about 0.1 s, banks into turns, leans into a start and back when it stops, and a `Stop` clip settles the stand. The motor still turns and moves at once, so controls and hit tests are unchanged. Values: `turnTime`, `leanAngle`, `bankAngle` in `HeroAnimator`.
+- Coat tails, straps, the belts on the Armorer's jacket, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
+
+**Looks (v51):** semi-realistic proportions instead of toy shapes, for all three heroes. About 165,000 to 187,000 triangles each, the Armorer about 120,000.
+- Armorer: see section 17.
+- Wayfarer: chestnut hair, golden scarf, long teal coat with gold edging, plated gauntlet and pauldron with focus stones on the right arm, tall boots.
+- Arcanist: old rune scholar with long white hair and beard, indigo robe with gold bands, star-stitched mantle, rune stole, gnarled crystal staff, two floating rune stones.
+
+**How they are built:** `anatomy.py` holds the shared body, heads and hands, sculpted from blended volumes (`sculpt.py`). `outfit.py` puts garments, trims, badges, faces and hair strands on it. The other heroes' clothes are in `wayfarer_shape.py` and `arcanist_shape.py`, draped with Blender's cloth simulation. `paint.py` paints the colours (shadow, base and light colour per material, chosen by folds, occlusion and height). Simulated cloth is cached in the temp folder, so only changed garments are simulated again.
+
+**Armorer from a Tripo character (v50):** the body is the owner's own Tripo Studio model, `tripo/Armorer_Tripo.glb`. `tripo/prepare.py` (normal Python with numpy, scipy and Pillow; `tripo/glb.py` reads the file) cuts the arms free from the jacket, closes both sides, trims the puffed sleeves a little (since v55 they stay wide from the shoulder to the elbow, only the cuff is gathered), removes the hands from the pockets, sorts the triangles into garments (`WEAR`), refines the mesh and cuts it into pattern pieces for the texture. `build_armorer.py` adds hands in fingerless gloves, choker, headphones, neckline of the tank top, straps and cleaver, gives every garment its own colour ramp (`TONES`: the picture only supplies light and folds), fits the skeleton and the clips and bakes the textures, including `Armorer_Normal.png`. `AtlasMaterial` uses a `_Normal.png` when there is one.
+
+`weapons.py` traces the weapons from a side drawing: every plate is lofted between two edge lines given in pixels, so a shape is changed by moving those points.
+
+In the clips, robe chains can collide with the legs (`collide` in `Animator`) and cloth rests on the ground instead of sinking into it.
+
+**Changing a hero:** for the Armorer first run `python tripo/prepare.py tripo/Armorer_Tripo.glb <work folder>` and pass that work folder as third argument. The models are scripts in `Design Preview/Heroes` (`hero_lib.py` is the shared toolkit). `blender -b --factory-startup -P build_armorer.py -- <folder> look` renders pictures, `clips` shows every animation, `export` writes the FBX and textures for `Art/Characters/<Hero>`. If a hit frame or the printed WALKSPEED changes, update `HitFrames` in `MobaTrainerSetup.Heroes.cs` or the walk speed in the builder, then raise `SceneVersion`.
+
+The older models (primitive Arcanist, AnimeHero) only step in when an FBX is missing.
+
+
+## 19. Type and settings screen v53 (2026-12-29)
+**Type:** IM Fell English SC (SIL OFL) for every text, Noto Sans KR for Hangul. Only the game name on the title screen stays in Pirata One. The face is fine and looks small, so the scene builder makes three font assets from the one file: Text and Strong are drawn 18 % larger with heavier strokes, Display 8 % larger. The face only has small old-style figures, so digits are enlarged by 24 % and the assets are frozen (static); Unity would empty dynamic ones when it builds the player. This replaces Cinzel and Montserrat (section 11).
+
+**Sharpness:** in fullscreen the game always runs at the screen's own resolution (`SettingsManager.ApplyVideo`). Unity otherwise keeps the size of the last start, and a smaller picture stretched over the screen blurs all text.
+
+**Settings screen:** covers the whole screen instead of a small window.
+- Left: search box, then the categories Game, Mouse, Keybinds, Video, Audio, Language in capitals. The chosen one sits on a strip of torn red paper with its sections listed below; a click scrolls there. "ESC Back" is in the bottom left corner.
+- Right: a large red title and one long list of sections. The section under the mouse lies on a sheet of torn paper and its entry on the left lights up.
+- Rows: label left, control right next to it. All options are visible as dots with a tick, switches show a dash or a tick, sliders have a ring as knob with the value beside it.
+- Search looks through all categories, in English and the chosen language, ignoring accents. While typing, game shortcuts are off.
+- The paper, dots and knobs are white PNGs in `Art/UI/Ornate`, drawn by `Design Preview/settings_ui.py` and tinted in code. `SettingsPanel.cs` lists the settings, `SettingsPanel.Layout.cs` draws them.
+
+## 20. v54 (2026-12-29): settings per champion, aim drills
+**Settings per champion:** Settings > Game > "Change settings for" picks All champions or one of the three. Combat switches and cast modes then belong to that choice; the section titles show whose they are. A change under All champions sets everyone. A change for one champion gives that champion an own copy (`ChampionSettings`), the others keep the shared values. Keys, mouse, video and audio are the same for everyone. Code: `SettingsData.For`, `Change`; settings version 8 also moves a saved hero number after the second Wayfarer entry was removed.
+
+**Heroes:** Wayfarer, Arcanist, Armorer. The blue Wayfarer entry is gone.
+
+**Aim drills:** the five drills of our 1vs1 game, behind the small Aim plate at the end of the practice row, with their own page: static clicking, dynamic clicking, smooth tracking, reactive tracking, target switching. 60 s, levels 1 to 10, all open, best score per level.
+- `AimScenario` builds a grid room far below the arena with its own first-person camera (90 degrees at 4:3); the arena camera draws nothing during the run.
+- The mouse turns the view directly: sensitivity (Settings > Mouse > Aim drill sensitivity, 2 as in the 1vs1 game) x 0.022 degrees per count, no smoothing and no acceleration. `CursorService.LookMode` locks the pointer; pause and results free it.
+- Score: clicking 100 per hit x accuracy, tracking 10 per tick on target (20 ticks a second), switching 100 per target plus 4 per tick.
+- Stats: the last tab opens the five drills.

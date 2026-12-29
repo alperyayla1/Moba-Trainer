@@ -38,7 +38,7 @@ namespace MobaTrainer.Gameplay
         {
             if (filter == null) Awake();
             filter.sharedMesh = mesh;
-            rectSize = Core.MeshFactory.RectSize(mesh);
+            rectSize = Core.MeshFactory.ShapeInfo(mesh);
             position.y = heightOffset;
             transform.SetPositionAndRotation(position, rotation);
             transform.localScale = scale;
