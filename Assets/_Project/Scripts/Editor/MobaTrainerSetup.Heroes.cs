@@ -26,9 +26,9 @@ namespace MobaTrainer.EditorTools
         };
 
         /// <summary>Clips named Stand + weapon: how the hero stands with that weapon in the main hand.</summary>
-        private const string StancePrefix = "Stand";
+        private const string StancePrefix = "Stand", WalkPrefix = "Walk";
 
-        private static bool IsLoop(string clip) => clip == "Idle" || clip.StartsWith(StancePrefix) || clip == "Walk" || clip == "Barrage" || clip == "Charge";
+        private static bool IsLoop(string clip) => clip == "Idle" || clip.StartsWith(StancePrefix) || clip.StartsWith(WalkPrefix) || clip == "Barrage" || clip == "Charge";
 
         private static ModelImporter ImportModel(string path, bool animated)
         {
@@ -41,6 +41,8 @@ namespace MobaTrainer.EditorTools
             if (!importer.bakeAxisConversion) { importer.bakeAxisConversion = true; dirty = true; }
             if (animated)
             {
+                // Every key as it was made: leaving keys out saves a little memory, but makes slow movement tremble.
+                if (importer.animationCompression != ModelImporterAnimationCompression.Off) { importer.animationCompression = ModelImporterAnimationCompression.Off; dirty = true; }
                 // The importer remembers names and frame ranges: after a new export, start again from what the file holds.
                 ModelImporterClipAnimation[] clips = importer.clipAnimations, inFile = importer.defaultClipAnimations;
                 bool same = clips != null && clips.Length == inFile.Length;
@@ -147,9 +149,11 @@ namespace MobaTrainer.EditorTools
             driver.slotClips = slotClips;
             string[] stances = System.Array.ConvertAll(ArsenalData.Names, n => StancePrefix + n);
             if (System.Array.TrueForAll(stances, clips.ContainsKey)) driver.stances = stances;
+            string[] walks = System.Array.ConvertAll(ArsenalData.Names, n => WalkPrefix + n);
+            if (System.Array.TrueForAll(walks, clips.ContainsKey)) driver.walks = walks;
             var list = new List<HeroAnimator.Clip>();
             foreach (AnimationClip c in clips.Values)
-                if (c.name != "Idle" && c.name != "Walk" && !c.name.StartsWith(StancePrefix))
+                if (c.name != "Idle" && !c.name.StartsWith(WalkPrefix) && !c.name.StartsWith(StancePrefix))
                     list.Add(new HeroAnimator.Clip { name = c.name, length = c.length, hit = HitFrames.TryGetValue(c.name, out int f) ? f / 30f : 0f });
             driver.clips = list.ToArray();
             return new CharacterBuild { model = model, animator = null, flashRenderers = System.Array.ConvertAll(renderers, r => (Renderer)r) };
@@ -185,11 +189,11 @@ namespace MobaTrainer.EditorTools
                 AnimatorStateMachine sm = ctrl.layers[layer].stateMachine;
                 foreach (KeyValuePair<string, AnimationClip> c in clips)
                 {
-                    bool stance = c.Key.StartsWith(StancePrefix), action = c.Key != "Idle" && c.Key != "Walk" && !stance;
-                    if (layer == 1 && (c.Key == "Walk" || stance)) continue;
+                    bool stance = c.Key.StartsWith(StancePrefix), walk = c.Key.StartsWith(WalkPrefix), action = c.Key != "Idle" && !walk && !stance;
+                    if (layer == 1 && (walk || stance)) continue;
                     AnimatorState s = sm.AddState(c.Key);
                     s.motion = c.Value;
-                    if (action || c.Key == "Walk")
+                    if (action || walk)
                     {
                         s.speedParameterActive = true;
                         s.speedParameter = action ? HeroAnimator.ActionSpeed : HeroAnimator.WalkSpeed;

@@ -540,12 +540,23 @@ EASE = {"io": smooth, "in": lambda t: t * t, "out": lambda t: 1 - (1 - t) ** 2.4
 
 
 def keyed(keys, base):
-    """keys: [(frame, changes, ease)] -> function(frame) -> full pose."""
-    ks = [(f, {**base, **c}, e) for f, c, e in keys]
+    """keys: [(frame, changes, ease)] -> function(frame) -> full pose. "io" keys are passed in motion: the body only comes to rest
+    where a movement turns round or a sharper ease begins, not at every key (stopping at each one looks like a machine)."""
+    ks = [(f, {**base, **c}, e) for f, c, e in keys]; soft = ("io",); slopes = []
+    for i, (f, p, e) in enumerate(ks):
+        go = 0 < i < len(ks) - 1 and e in soft and ks[i + 1][2] in soft
+        def slope(k, j):
+            if not go: return 0.0
+            h0, h1 = f - ks[i - 1][0], ks[i + 1][0] - f; a, b = (p[k][j] - ks[i - 1][1][k][j]) / h0, (ks[i + 1][1][k][j] - p[k][j]) / h1
+            return 0.0 if a * b <= 0 else (3 * (h0 + h1)) / ((2 * h1 + h0) / a + (h1 + 2 * h0) / b)      # never swings past a key
+        slopes.append({k: [slope(k, j) for j in range(len(v))] for k, v in p.items()})
+    def flow(i, f):
+        (f0, a, _), (f1, b, _) = ks[i], ks[i + 1]; h = f1 - f0; t = (f - f0) / h; u = 1 - t
+        return {k: tuple(x * (1 + 2 * t) * u * u + m * h * t * u * u + y * t * t * (3 - 2 * t) - w * h * t * t * u for x, y, m, w in zip(a[k], b[k], slopes[i][k], slopes[i + 1][k])) for k in a}
     def at(f):
         if f <= ks[0][0]: return ks[0][1]
-        for (f0, a, _), (f1, b, e) in zip(ks, ks[1:]):
-            if f <= f1: return mix(a, b, EASE[e]((f - f0) / (f1 - f0)))
+        for i, ((f0, a, _), (f1, b, e)) in enumerate(zip(ks, ks[1:])):
+            if f <= f1: return flow(i, f) if e in soft else mix(a, b, EASE[e]((f - f0) / (f1 - f0)))
         return ks[-1][1]
     return at
 

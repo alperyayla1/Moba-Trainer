@@ -8,7 +8,7 @@ namespace MobaTrainer.Gameplay
     /// windup or cast time. The Animator has two layers: the whole body, and an upper body layer that carries an action
     /// on while the legs run (barrage, charging, moving right after a shot). A cancelled attack drops its clip at once.
     /// The model also carries weight: it swings into turns, leans into a start, brakes when it stops. Looks only; the
-    /// motor turns and moves the unit as instantly as before.
+    /// motor turns and moves the unit as instantly as before. From clip to clip <see cref="PoseBlend"/> carries the momentum.
     /// </summary>
     public class HeroAnimator : MonoBehaviour
     {
@@ -31,7 +31,9 @@ namespace MobaTrainer.Gameplay
         public float walkLength = 0.8f;
         [Tooltip("Looping clip for standing still, one per weapon in the main hand (Armorer). Empty: the hero stays in Idle.")]
         public string[] stances = new string[0];
-        [Tooltip("Seconds in the ready stance (Idle) before the body straightens into the stance of its weapon.")]
+        [Tooltip("Walk clip for every weapon in the main hand (Armorer): the same steps, another way to carry it. Empty: Walk.")]
+        public string[] walks = new string[0];
+        [Tooltip("Seconds in the ready stance (Idle) after an attack or skill before the body straightens into the stance of its weapon.")]
         public float stanceDelay = 0.6f;
 
         [Header("Weight (looks only)")]
@@ -49,12 +51,13 @@ namespace MobaTrainer.Gameplay
         private PlayerAttack attack;
         private PlayerAbilities abilities;
         private ArsenalKit kit;
+        private PoseBlend body;
 
         private Vector3 lastPos;
         private float speed, hitCooldown, upperWeight, time, lead;
-        private bool wasWindup, attackCommitted, looping, dead;
+        private bool wasWindup, attackCommitted, looping, dead, restart, alert;
         private Clip action;
-        private string baseState = "";
+        private string baseState = "", walkState = "";
 
         private Quaternion baseRotation;
         private float viewYaw, yawVelocity, slowSpeed, lean, bank, settle, still;
@@ -65,6 +68,8 @@ namespace MobaTrainer.Gameplay
         /// <summary>State of the whole-body layer: Idle, a stance, Walk, Stop or the current action.</summary>
         public string BaseState => baseState;
         public float ActionTime => time;
+        /// <summary>The walk clip playing now.</summary>
+        public string WalkState => walkState;
         /// <summary>How this hero stands with the weapon it holds, or null.</summary>
         public string Stance => kit != null && (int)kit.Main < stances.Length ? stances[(int)kit.Main] : null;
 
@@ -75,6 +80,7 @@ namespace MobaTrainer.Gameplay
             abilities = GetComponentInParent<PlayerAbilities>();
             kit = GetComponentInParent<ArsenalKit>();
             baseRotation = transform.localRotation;
+            if (animator != null && !animator.TryGetComponent(out body)) body = animator.gameObject.AddComponent<PoseBlend>();
         }
 
         private void OnEnable()
@@ -83,7 +89,7 @@ namespace MobaTrainer.Gameplay
             speed = upperWeight = 0f;
             action = null;
             baseState = "";
-            wasWindup = dead = false;
+            wasWindup = dead = restart = alert = false;
             yawVelocity = slowSpeed = lean = bank = settle = still = 0f;
             if (transform.parent != null) viewYaw = transform.parent.eulerAngles.y;
             if (abilities != null) abilities.AbilityCast += OnAbilityCast;
@@ -147,9 +153,14 @@ namespace MobaTrainer.Gameplay
             looping = loop;
             // Before the hit frame the clip runs at the speed that makes it land on time, afterwards at its own.
             lead = c.hit > 0f && hitIn > 0.01f ? Mathf.Clamp(c.hit / hitIn, 0.5f, 5f) : 1f;
-            baseState = "";                                    // restart even if the same clip is still fading out
-            animator.CrossFadeInFixedTime(name, 0.05f, 1, 0f);
+            restart = true;                                    // on the whole body too if it stands, even if it is the same clip again
+            alert = true;
+            animator.Play(name, 1, 0f);
+            // Quick shots arrive quickly: the body has to be in the clip by the time it leaves.
+            Flow(hitIn > 0.01f ? Mathf.Clamp(hitIn * 0.8f, 0.06f, 0.16f) : name == "Hit" ? 0.08f : name == "Blink" ? 0.10f : 0.14f);
         }
+
+        private void Flow(float seconds) { if (body != null) body.Flow(seconds); }
 
         private void Stop() { action = null; looping = false; }
 
@@ -170,8 +181,8 @@ namespace MobaTrainer.Gameplay
             {
                 Stop();
                 animator.SetFloat(ActionSpeed, 1f);
-                if (!dead) { dead = true; Base("Death", 0.08f, 0f); }
-                Upper(0f, dt);
+                if (!dead) { dead = true; Base("Death", 0.12f, 0f); }
+                Upper(false);
                 return;
             }
             dead = false;
@@ -179,25 +190,26 @@ namespace MobaTrainer.Gameplay
             UpdateAction(dt, moving);
 
             string stance = Stance;
-            if (stance != null && baseState != stance && Array.IndexOf(stances, baseState) >= 0) Base(stance, 0.3f, 0f);   // another weapon
+            if (stance != null && baseState != stance && Array.IndexOf(stances, baseState) >= 0) Base(stance, 0.35f, 0f);   // another weapon
             still = action == null && !moving && (baseState == "Idle" || baseState == stance) ? still + dt : 0f;
-            if (action != null && !moving) Base(action.name, 0.06f, time);
-            else if (moving)
+            if (action != null && !moving)
             {
-                if (baseState != "Walk") otherFoot = !otherFoot;
-                Base("Walk", 0.12f, otherFoot ? walkLength * 0.5f : 0f);
+                if (restart) baseState = "";
+                Base(action.name, 0.10f, time);
             }
-            else if (baseState == "Walk" && Find("Stop") is Clip stop)      // brake: the weight goes back, then settles
+            else if (moving) Walk();                               // a shot on the move leaves the legs alone: they keep their step
+            else if (baseState == "Walk" && (stance == null || alert) && Find("Stop") is Clip stop)      // brake: the weight goes back, then settles
             {
                 settle = stop.length;
                 animator.SetFloat(ActionSpeed, 1f);
-                Base("Stop", 0.09f, 0f);
+                Base("Stop", 0.20f, 0f);
             }
-            else if (baseState == "Stop" && settle > 0.05f) settle -= dt;
-            else if (still > stanceDelay && stance != null) Base(stance, 0.45f, 0f);          // nothing going on: stand tall
-            else Base("Idle", 0.2f, 0f);
+            else if (baseState == "Stop" && settle > 0.12f) settle -= dt;
+            else if (stance != null && (!alert || still > stanceDelay)) { alert = false; Base(stance, baseState == "Walk" ? 0.38f : 0.45f, 0f); }   // nothing going on: stand tall
+            else Base("Idle", 0.28f, 0f);
+            restart = false;
             animator.SetFloat(WalkSpeed, Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.55f, 2.4f));
-            Upper(action != null && moving ? 1f : 0f, dt);
+            Upper(action != null && moving);
         }
 
         /// <summary>After the motor has turned the unit: the body follows a moment later and leans with its own weight.</summary>
@@ -212,7 +224,7 @@ namespace MobaTrainer.Gameplay
             else viewYaw = Mathf.SmoothDampAngle(viewYaw, yaw, ref yawVelocity, turnTime, Mathf.Infinity, dt);
             slowSpeed = Mathf.Lerp(slowSpeed, dead ? 0f : speed, 1f - Mathf.Exp(-5f * dt));
             float top = Mathf.Max(0.1f, walkClipSpeed), ease = 1f - Mathf.Exp(-13f * dt);
-            lean = Mathf.Lerp(lean, dead || aiming ? 0f : Mathf.Clamp((speed - slowSpeed) / top, -0.7f, 1f) * leanAngle, ease);
+            lean = Mathf.Lerp(lean, dead || aiming ? 0f : Mathf.Clamp((speed - slowSpeed) / top, -0.45f, 1f) * leanAngle, ease);
             bank = Mathf.Lerp(bank, dead || aiming ? 0f : -Mathf.Clamp(yawVelocity / 420f, -1f, 1f) * Mathf.Clamp01(speed / top) * bankAngle, ease);
             transform.localRotation = Quaternion.Euler(0f, Mathf.DeltaAngle(yaw, viewYaw), 0f) * Quaternion.Euler(lean, 0f, bank) * baseRotation;
         }
@@ -241,17 +253,34 @@ namespace MobaTrainer.Gameplay
             if (time >= action.length || (moving && time > action.hit + 0.16f && action.name != "Swap")) Stop();
         }
 
-        private void Base(string state, float fade, float at)
+        private void Base(string state, float flow, float at)
         {
             if (baseState == state) return;
             baseState = state;
-            animator.CrossFadeInFixedTime(state, fade, 0, at);
+            animator.PlayInFixedTime(state, 0, at);
+            Flow(flow);
         }
 
-        private void Upper(float target, float dt)
+        private void Walk()
         {
-            upperWeight = Mathf.MoveTowards(upperWeight, target, dt * (target > 0f ? 14f : 7f));
-            animator.SetLayerWeight(1, upperWeight);
+            string want = kit != null && (int)kit.Main < walks.Length ? walks[(int)kit.Main] : "Walk";
+            if (baseState == "Walk" && walkState == want) return;
+            float at;
+            if (baseState == "Walk") at = Mathf.Repeat(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) * walkLength;      // another weapon: the steps go on
+            else { otherFoot = !otherFoot; at = otherFoot ? walkLength * 0.5f : 0f; }
+            Flow(baseState == "Walk" ? 0.32f : 0.20f);
+            baseState = "Walk";
+            walkState = want;
+            animator.PlayInFixedTime(want, 0, at);
+        }
+
+        private void Upper(bool on)
+        {
+            float weight = on ? 1f : 0f;
+            if (weight == upperWeight) return;
+            upperWeight = weight;
+            animator.SetLayerWeight(1, weight);
+            Flow(on ? 0.12f : 0.22f);
         }
     }
 }

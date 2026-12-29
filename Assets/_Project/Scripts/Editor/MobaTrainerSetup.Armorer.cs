@@ -53,7 +53,7 @@ namespace MobaTrainer.EditorTools
         // ------------------------------------------------------------------ model
 
         /// <summary>Ground speed of the Walk clip in Blender units (printed by build_armorer.py). Any other value makes the feet slide.</summary>
-        private const float ArmorerWalkSpeed = 2.3454f;
+        private const float ArmorerWalkSpeed = 2.2858f;
 
         /// <summary>Drawn larger than the other heroes so the dark outfit stays readable from the game camera.</summary>
         private const float ArmorerSize = 1.25f;
