@@ -209,11 +209,12 @@ def idle(f):
     q("hand.L", 0, .006 * math.sin(2 * a), .014 * math.sin(2 * a + .3)); q("hand.R", 0, 0, .006 * math.sin(2 * a + .3)); q("staff", .02 * math.sin(a), .015 * math.sin(2 * a), 0); q("extra", .45 * math.sin(a), 0, .02 * math.sin(2 * a))
     return p
 A.clip("Idle", 90, idle, loop=True, wind=(2, 3, 0))
-def arms(u, s, c):
-    return {"hand.R": (-.31, -.27 + .06 * c, 1.23 - .015 * c), "aim.R": (0, -1, -.05), "top.R": (0, 0, 1), "elbow.R": (-.7, 1, -.2), "staff": (-.06, -.40 + .06 * c, 1), "fix.S": (.6, 0, 0),
-            "hand.L": (.27, -.10 - .15 * c, 1.14 + .02 * c), "aim.L": (-.15, -.8, -.4 + .2 * c), "top.L": (-.2, 0, 1), "elbow.L": (.6, 1, -.2), "extra": (.25 * s, 0, .015 * c)}
-walk, speed = run_cycle(22, stride=.33, lift=.18, lean=10, bounce=.022, sink=.045, twist=6, width=.075, arms=arms)
-A.clip("Walk", 22, walk, loop=True, wind=(0, 16, 1))
+def arms(u, s, c):                                                                   # c = 1: left leg in front, right hand in front; the staff swings less
+    return {"hand.R": (-.31, -.27 - .07 * c, 1.23 + .018 * c), "aim.R": (0, -1, -.05), "top.R": (0, 0, 1), "elbow.R": (-.7, 1, -.2), "staff": (-.06, -.40 - .07 * c, 1), "fix.S": (.6, 0, 0),
+            "hand.L": (.27 - .03 * max(0.0, -c), -.10 + .16 * c, 1.14 - .03 * c), "aim.L": (-.15, -.8, -.4 - .2 * c), "top.L": (-.2, 0, 1), "elbow.L": (.6, 1, -.2), "extra": (.25 * s, 0, -.015 * c)}
+walk, speed = run_cycle(21, front=.25, back=.39, stance=.35, lift=.10, lean=10, bounce=.022, sink=.045, twist=6, sway=.014, drop=2.5, width=.075, arms=arms)
+A.clip("Walk", 21, walk, loop=True, wind=(0, 16, 1))
+A.clip("Stop", 11, brake())
 print("WALKSPEED", round(speed, 4))
 POINT = {"hand.R": (-.16, -.44, 1.36), "aim.R": (.05, -1, .05), "top.R": (0, .45, .9), "elbow.R": (-1, .2, -.6), "staff": (.10, -.92, .42), "fix.S": (1, 0, 0), "fix.R": (1, 0, 0), "hips": (0, -.05, -.05), "hips_r": (3, 0, 18), "spine": (3, 0, 6), "chest": (4, 0, 8), "neck": (0, 0, -12), "head": (-4, 0, -18), "extra": (0, .6, 0)}
 BACK = {"hand.R": (-.34, -.06, 1.42), "aim.R": (-.1, -.9, .4), "top.R": (0, .3, 1), "elbow.R": (-1, .4, -.2), "staff": (-.25, .45, .9), "chest": (-6, 0, -16), "spine": (-2, 0, -6), "hips": (0, .04, -.03), "head": (2, 0, 16), "extra": (0, -.2, .03)}

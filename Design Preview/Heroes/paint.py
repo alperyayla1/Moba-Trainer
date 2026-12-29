@@ -88,6 +88,9 @@ def color(nt, s):
             col = g.mix(g.m("MAXIMUM", a(g.mul(g.add(u, v), 1 / s["pitch"])), a(g.mul(g.sub(u, v), 1 / s["pitch"]))), col, alt)
         elif kind in ("grad", "hair"):
             col = g.mix(g.step(v, s.get("mid", .7), s.get("soft", .3)), col, alt)
+    if kind == "stone":                                                               # polished stone with fine lines cut along the plate, parallel to its edges
+        c = g.m("COSINE", g.mul(u, 6.2832))
+        for at in s["lines"]: col = g.mix(g.mul(g.sub(1, g.step(g.m("ABSOLUTE", g.sub(c, at)), s.get("linew", .045), .03)), s.get("linek", .55)), col, rgb(s["dark"], .9))
     if s.get("wear"):                                                                 # rubbed ridges and edges
         col = g.mix(g.mul(g.step(g.add(cav, g.mul(noise(34, 3), 1.3)), .62, .30), s["wear"]), col, rgb(s["light"], 1.12))
     if kind == "face":                                                                # u, v = across and up from the middle of the head (v: 0 = 1.80)

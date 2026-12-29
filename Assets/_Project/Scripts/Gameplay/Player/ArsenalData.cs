@@ -19,11 +19,11 @@ namespace MobaTrainer.Gameplay
         public static readonly string[] Names = { "Longsight", "Leech", "Anchor", "Cinder", "Halo" };
         public static readonly Color[] Colors =
         {
-            Palette.Hex(0xF2C14E),   // Longsight: brass
-            Palette.Hex(0xFF6F91),   // Leech: rose
-            Palette.Hex(0x2FB5A8),   // Anchor: teal
-            Palette.Hex(0xFF7A1F),   // Cinder: ember
-            Palette.Hex(0xB9D4FF),   // Halo: pale steel
+            Palette.Hex(0x4E9C8A),   // Longsight: soft green
+            Palette.Hex(0xD6404F),   // Leech: blood red
+            Palette.Hex(0x8C72D6),   // Anchor: violet
+            Palette.Hex(0x5FA8E6),   // Cinder: blue fire
+            Palette.Hex(0xE6EAF2),   // Halo: moon white
         };
 
         // --- ammo ---------------------------------------------------------------

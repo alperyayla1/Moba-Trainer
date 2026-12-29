@@ -189,11 +189,13 @@ def idle(f):
     for s in "LR": q("hand." + s, 0, .004 * math.sin(2 * a), .011 * math.sin(2 * a + .3))
     return p
 A.clip("Idle", 80, idle, loop=True, wind=(3, 5, 0))
-def arms(u, s, c):
-    return {"hand.R": (-.27, -.13 + .20 * c, 1.17 - .02 * c + .05 * max(0, -c)), "aim.R": (.15, -.9, .05 - .35 * c), "top.R": (.2, 0, 1), "elbow.R": (-.5, 1, -.3),
-            "hand.L": (.27, -.13 - .20 * c, 1.17 + .02 * c + .05 * max(0, c)), "aim.L": (-.15, -.9, .05 + .35 * c), "top.L": (-.2, 0, 1), "elbow.L": (.5, 1, -.3)}
-walk, speed = run_cycle(20, stride=.38, lift=.26, lean=15, arms=arms)
+def arms(u, s, c):                                                                   # c = 1: left leg in front, right hand in front
+    f, b = max(0.0, c), max(0.0, -c)
+    return {"hand.R": (-.27 + .05 * f, -.12 - .21 * c, 1.15 + .08 * f + .04 * b), "aim.R": (.15, -.9, .05 + .35 * c), "top.R": (.2, 0, 1), "elbow.R": (-.5, 1, -.3),
+            "hand.L": (.27 - .05 * b, -.12 + .21 * c, 1.15 + .08 * b + .04 * f), "aim.L": (-.15, -.9, .05 - .35 * c), "top.L": (-.2, 0, 1), "elbow.L": (.5, 1, -.3)}
+walk, speed = run_cycle(20, front=.27, back=.42, stance=.32, lift=.29, lean=15, arms=arms)
 A.clip("Walk", 20, walk, loop=True, wind=(0, 30, 3))
+A.clip("Stop", 11, brake())
 print("WALKSPEED", round(speed, 4))
 THR = {"hand.R": (-.07, -.53, 1.43), "aim.R": (.02, -1, .10), "top.R": (.1, 0, 1), "elbow.R": (-1, .2, -.7), "fix.R": (1, 0, 0), "hips": (.01, -.05, -.07), "hips_r": (4, 0, 26), "spine": (2, 0, 8), "chest": (2, 0, 12), "neck": (0, 0, -18), "head": (0, 0, -24)}
 PULL = {"hand.R": (-.26, -.02, 1.40), "aim.R": (.25, -.75, .75), "top.R": (.4, 0, 1), "elbow.R": (-1, .6, 0), "hand.L": (.18, -.42, 1.36), "aim.L": (-.1, -1, .15), "top.L": (-.3, 0, 1), "elbow.L": (1, .2, -.6), "hips": (0, .04, -.05), "hips_r": (-1, 0, -8), "chest": (-3, 0, -18), "spine": (0, 0, -8), "neck": (0, 0, 10), "head": (2, 0, 16)}

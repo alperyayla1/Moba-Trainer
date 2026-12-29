@@ -78,6 +78,42 @@ namespace MobaTrainer.Core
             return Cache[key] = End(key);
         }
 
+        /// <summary>Throwing star seen from above: four hooked blades, all swept the same way, around a small open ring.</summary>
+        public static Mesh Chakram(float radius, int steps = 14)
+        {
+            string key = $"chakram_{radius:F3}_{steps}";
+            if (Cache.TryGetValue(key, out Mesh cached) && cached != null) return cached;
+
+            Begin();
+            int r0 = AddLoop(radius * 0.20f, 0f, 32, 0f), r1 = AddLoop(radius * 0.24f, 1f, 32, 0.3f), r2 = AddLoop(radius * 0.36f, 1f, 32, 0.6f), r3 = AddLoop(radius * 0.40f, 0f, 32, 1f);
+            Bridge(r0, r1, 32); Bridge(r1, r2, 32); Bridge(r2, r3, 32);
+            for (int blade = 0; blade < 4; blade++)
+            {
+                float turn = blade * Mathf.PI * 0.5f;
+                int start = V.Count;
+                for (int i = 0; i <= steps; i++)
+                {
+                    float t = (float)i / steps;
+                    // Outer edge swings out and round; the inner edge follows later, so the blade hooks and ends in a point.
+                    Vector3 outer = Polar(radius * Mathf.Lerp(0.30f, 1f, Mathf.Sin(t * Mathf.PI * 0.5f)), turn + Mathf.Lerp(-0.45f, 0.95f, t));
+                    Vector3 inner = Polar(radius * Mathf.Lerp(0.30f, 1f, t * t), turn + Mathf.Lerp(0.35f, 0.95f, Mathf.Sqrt(t)));
+                    Vector3 side = (outer - inner).normalized * (radius * 0.05f);
+                    foreach ((Vector3 p, float a) in new[] { (inner - side, 0f), (inner, 0.85f), (outer, 1f), (outer + side, 0f) })
+                    {
+                        V.Add(p); C.Add(new Color(1f, 1f, 1f, a)); U.Add(new Vector2(t, a));
+                    }
+                }
+                for (int i = 0; i < steps; i++)
+                    for (int k = 0; k < 3; k++)
+                    {
+                        int a = start + i * 4 + k, b = a + 1, c = a + 4, d = a + 5;
+                        T.Add(a); T.Add(c); T.Add(d);
+                        T.Add(a); T.Add(d); T.Add(b);
+                    }
+            }
+            return Cache[key] = End(key);
+        }
+
         /// <summary>Filled disc; alpha goes from <paramref name="centerAlpha"/> to <paramref name="edgeAlpha"/>, with a feathered rim.</summary>
         public static Mesh Disc(float radius, float centerAlpha = 1f, float edgeAlpha = 1f, float feather = 0.04f, int segments = 96)
         {

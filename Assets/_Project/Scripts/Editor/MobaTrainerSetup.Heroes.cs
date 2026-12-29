@@ -38,8 +38,13 @@ namespace MobaTrainer.EditorTools
             if (!importer.bakeAxisConversion) { importer.bakeAxisConversion = true; dirty = true; }
             if (animated)
             {
-                ModelImporterClipAnimation[] clips = importer.clipAnimations;
-                if (clips == null || clips.Length == 0) clips = importer.defaultClipAnimations;
+                // The importer remembers names and frame ranges: after a new export, start again from what the file holds.
+                ModelImporterClipAnimation[] clips = importer.clipAnimations, inFile = importer.defaultClipAnimations;
+                bool same = clips != null && clips.Length == inFile.Length;
+                for (int i = 0; same && i < inFile.Length; i++)
+                    same = System.Array.Exists(clips, c => c.takeName == inFile[i].takeName
+                        && Mathf.Abs(c.firstFrame - inFile[i].firstFrame) < 0.01f && Mathf.Abs(c.lastFrame - inFile[i].lastFrame) < 0.01f);
+                if (!same) { clips = inFile; dirty = true; }
                 foreach (ModelImporterClipAnimation c in clips)
                 {
                     string want = c.takeName.Substring(c.takeName.LastIndexOf('|') + 1);
@@ -137,6 +142,7 @@ namespace MobaTrainer.EditorTools
             var driver = model.gameObject.AddComponent<HeroAnimator>();
             driver.animator = animator;
             driver.walkClipSpeed = blenderWalkSpeed * scale;
+            driver.walkLength = clips["Walk"].length;
             driver.slotClips = slotClips;
             var list = new List<HeroAnimator.Clip>();
             foreach (AnimationClip c in clips.Values)

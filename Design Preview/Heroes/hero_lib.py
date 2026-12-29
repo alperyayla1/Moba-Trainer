@@ -684,42 +684,56 @@ class Animator:
         return act
 
 
-def run_cycle(n, stride=.36, lift=.26, lean=11, bounce=.030, sink=.055, twist=9, width=.085, arms=None, base=BASE):
-    """Run in place. The planted foot moves back at a constant speed: returns pose(frame) and that speed."""
-    stance = .42
+def track(keys):
+    """Smooth looping curve through [(phase, value, value, ...)], phase 0..1. Tangents follow the neighbours."""
+    ks = [(k[0], k[1:]) for k in keys]; n = len(ks)
+    def at(i): t, v = ks[i % n]; return t + i // n, v
+    def slope(i): (t0, a), (t1, b) = at(i - 1), at(i + 1); return [(y - x) / (t1 - t0) for x, y in zip(a, b)]
+    def f(u):
+        u = (u - ks[0][0]) % 1.0 + ks[0][0]; i = max(k for k in range(n) if ks[k][0] <= u + 1e-9); (t0, a), (t1, b) = at(i), at(i + 1); h = t1 - t0; t = (u - t0) / h; ma, mb = slope(i), slope(i + 1)
+        return [(2 * t ** 3 - 3 * t * t + 1) * p + (t ** 3 - 2 * t * t + t) * h * m + (3 * t * t - 2 * t ** 3) * q + (t ** 3 - t * t) * h * w for p, q, m, w in zip(a, b, ma, mb)]
+    return f
+
+
+def run_cycle(n, front=.29, back=.43, stance=.37, lift=.30, lean=12, bounce=.032, sink=.060, twist=9, sway=.020, drop=4, width=.080, arms=None, base=BASE):
+    """Jog in place. u = 0: the left foot lands in front of the body, it leaves the ground far behind it (planted part at a constant speed).
+    The hip goes forward with its leg, the shoulders turn against it a moment later, the head stays calm.
+    arms(u, s, c): c = 1 when the LEFT leg is in front, so the RIGHT hand swings forward then. Returns pose(frame) and the ground speed."""
+    span = front + back; g = span / stance; st = stance; air = 1 - st
+    swing = track([(0, -front, .110, -13), (.06, -front + g * .06, .100, -2), (st * .55, -front + g * st * .55, .100, 3), (st * .82, -front + g * st * .82, .128, 20), (st, back, .190, 44), (st + air * .15, back * 1.10, .19 + lift * .52, 72), (st + air * .36, back * .52, .13 + lift, 66),
+                   (st + air * .56, -front * .55, .11 + lift * .80, 30), (st + air * .76, -front * 1.32, .11 + lift * .42, -6), (st + air * .92, -front * 1.24, .11 + lift * .10, -16)])
     def foot(u):
-        u %= 1.0
-        if u < stance:
-            t = u / stance
-            roll = smooth((t - .62) / .38)
-            return -stride * (1 - 2 * t) * 1.0, .10 + .085 * roll, 12 * (1 - smooth(t / .18)) * -1 + 38 * roll
-        t = (u - stance) / (1 - stance)
-        y = stride + (-2 * stride) * smooth(t * .94 + .03)
-        return y, .10 + .085 * (1 - smooth(t / .3)) + lift * math.sin(math.pi * min(1, t ** .8)) ** 1.2, 38 + 28 * math.sin(math.pi * min(1, t * 1.5)) * (t < .67) - 50 * smooth((t - .25) / .7)
+        u %= 1.0; y, z, pitch = swing(u)
+        return (-front + g * u if u <= st else y), z, pitch
+    wave = lambda u, lag=0.0: math.cos(2 * math.pi * (u - lag))
     def pose(f):
-        u = f / n
-        p = dict(base)
-        s = math.sin(2 * math.pi * (u + .04))
+        u = f / n; p = dict(base)
         for side, off, sg in (("L", 0, 1), ("R", .5, -1)):
-            y, z, pitch = foot(u + off)
-            p["foot." + side] = (sg * width, y - .02, z)
-            p["foot_r." + side] = (pitch, 0, sg * 3)
-            p["knee." + side] = (sg * .10, -1, 0)
-        c = math.cos(2 * math.pi * (u + .04))
-        p["hips"] = (.012 * c, -.02, -sink + bounce * -math.cos(4 * math.pi * (u - stance / 2 + .02)))
-        p["hips_r"] = (lean * .5, 2.5 * s, twist * .7 * c)
-        p["spine"] = (lean * .3, -1.5 * s, -twist * .5 * c)
-        p["chest"] = (lean * .3, -1.5 * s, -twist * 1.0 * c)
-        p["neck"] = (-lean * .5, 0, twist * .35 * c)
-        p["head"] = (-lean * .35, 0, twist * .35 * c)
-        if arms: p.update(arms(u, s, c))
+            y, z, pitch = foot(u + off); p["foot." + side] = (sg * (width + .02 * max(0.0, math.sin(2 * math.pi * (u + off - st))) * (1 if (u + off) % 1 > st else 0)), y - .02, z); p["foot_r." + side] = (pitch, 0, sg * 5); p["knee." + side] = (sg * .13, -1, 0)
+        land = st * .36                                                                 # the body is lowest here, over the bent knee
+        p["hips"] = (sway * wave(u, land + .02), -.02 - .010 * wave(2 * u, 2 * land + .1), -sink - bounce * wave(2 * u, 2 * land))
+        hy, hr = -twist * wave(u, .015), -drop * wave(u, land); cy, cr = twist * 1.25 * wave(u, .065), drop * .75 * wave(u, land + .05); nod = 1.8 * wave(2 * u, 2 * land + .16)
+        p["hips_r"] = (lean * .42 + 1.2 * wave(2 * u, 2 * land), hr, hy)
+        p["spine"] = (lean * .30 + nod * .4, (cr - hr) * .45, (cy - hy) * .42); p["chest"] = (lean * .28 + nod * .6, (cr - hr) * .55, (cy - hy) * .58)
+        p["neck"] = (-lean * .42 - nod * .5, -cr * .5, -cy * .50); p["head"] = (-lean * .34 - nod * .35 + .8 * wave(2 * u, 2 * land + .30), -cr * .45, -cy * .42)
+        for side, sg in (("L", 1), ("R", -1)): p["clav." + side] = (0, sg * -1.6 * wave(2 * u, 2 * land + .12), 4.0 * wave(u, .09))
+        if arms: p.update(arms(u, math.sin(2 * math.pi * (u - .05)), wave(u, .055)))
         return p
-    return pose, 2 * stride / (stance * n / FPS)
+    return pose, g / (n / FPS)
+
+
+def brake(base=BASE):
+    """Coming to a halt out of a run: the weight falls back onto the heels, rocks forward once and settles into the stand."""
+    add = lambda k, *d: tuple(a + b for a, b in zip(base[k], d))
+    return keyed([(0, {"hips": add("hips", 0, .080, -.050), "hips_r": add("hips_r", -7, 0, 0), "spine": add("spine", -2, 0, 0), "chest": add("chest", -5, 0, 4), "head": add("head", 9, 0, -3), "foot.L": add("foot.L", 0, -.070, .006), "foot_r.L": add("foot_r.L", -9, 0, 0), "foot.R": add("foot.R", 0, .040, .020), "foot_r.R": add("foot_r.R", 12, 0, 0),
+                       "hand.R": add("hand.R", -.01, -.090, .050), "hand.L": add("hand.L", .01, -.110, .060)}, "io"),
+                  (4, {"hips": add("hips", 0, -.012, -.050), "hips_r": add("hips_r", 3, 0, 0), "spine": add("spine", 3, 0, 0), "chest": add("chest", 6, 0, -2), "head": add("head", -5, 0, 2), "foot.L": add("foot.L", 0, -.020, 0), "hand.R": add("hand.R", 0, .030, -.022), "hand.L": add("hand.L", 0, .030, -.026)}, "io"),
+                  (11, {}, "io")], base)
 
 
 # ---------------------------------------------------------------- bake and export
 
-def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None, parts=None):   # paint / bump: material name -> function(node_tree) giving its colour / normal socket; parts: function(node_tree, "metal" or "rough")
+def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None, parts=None):   # paint / bump: material name -> function(node_tree) giving its colour / normal socket; parts: function(node_tree, "metal", "rough" or "glow")
     """One atlas for the objects: BaseColor (with soft baked shading), MetallicSmoothness, Emission and, with bump, a tangent-space Normal map."""
     for o in bpy.data.objects: o.select_set(False)
     for o in objs: o.select_set(True)
@@ -781,6 +795,7 @@ def bake(objs, out, name, size=1024, paint=None, bump=None, layout=None, parts=N
                 nt.links.new(mx.outputs[0], em.inputs[0])
             elif kind == "MetallicSmoothness" and parts and m.name in parts: nt.links.new(parts[m.name](nt, "metal"), em.inputs[0])
             elif kind == "MetallicSmoothness": em.inputs[0].default_value = (metal, metal, metal, 1)
+            elif parts and m.name in parts and parts[m.name](nt, "glow") is not None: nt.links.new(parts[m.name](nt, "glow"), em.inputs[0])
             else:                                                                              # skin glows a little, so faces stay readable in the shade
                 k = min(1, glow) if glow else .11 if m.name.startswith("skin") else 0
                 em.inputs[0].default_value = tuple(c * k for c in col[:3]) + (1,)

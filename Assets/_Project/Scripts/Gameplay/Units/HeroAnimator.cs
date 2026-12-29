@@ -7,6 +7,8 @@ namespace MobaTrainer.Gameplay
     /// Animation of the Blender heroes. Every attack and skill has its own clip, and its hit frame is timed to the real
     /// windup or cast time. The Animator has two layers: the whole body, and an upper body layer that carries an action
     /// on while the legs run (barrage, charging, moving right after a shot). A cancelled attack drops its clip at once.
+    /// The model also carries weight: it swings into turns, leans into a start, brakes when it stops. Looks only; the
+    /// motor turns and moves the unit as instantly as before.
     /// </summary>
     public class HeroAnimator : MonoBehaviour
     {
@@ -25,6 +27,16 @@ namespace MobaTrainer.Gameplay
         public string[] slotClips = new string[0];
         [Tooltip("World distance covered by one second of the Walk clip at speed 1.")]
         public float walkClipSpeed = 3f;
+        [Tooltip("Length of the Walk clip in seconds. Every other start begins with the other foot.")]
+        public float walkLength = 0.8f;
+
+        [Header("Weight (looks only)")]
+        [Tooltip("Seconds the body needs to swing into a new direction.")]
+        public float turnTime = 0.065f;
+        [Tooltip("Degrees: forward when starting, back when braking.")]
+        public float leanAngle = 11f;
+        [Tooltip("Degrees: into a turn while running.")]
+        public float bankAngle = 10f;
 
         public const string WalkSpeed = "WalkSpeed", ActionSpeed = "ActionSpeed";
         private const float MoveThreshold = 0.25f, HitGap = 0.6f;
@@ -40,6 +52,10 @@ namespace MobaTrainer.Gameplay
         private Clip action;
         private string baseState = "";
 
+        private Quaternion baseRotation;
+        private float viewYaw, yawVelocity, slowSpeed, lean, bank, settle;
+        private bool otherFoot;
+
         /// <summary>The attack, skill, blink or hit clip playing now, or null (idle / walking).</summary>
         public string CurrentAction => action?.name;
         /// <summary>State of the whole-body layer: Idle, Walk or the current action.</summary>
@@ -52,6 +68,7 @@ namespace MobaTrainer.Gameplay
             attack = GetComponentInParent<PlayerAttack>();
             abilities = GetComponentInParent<PlayerAbilities>();
             kit = GetComponentInParent<ArsenalKit>();
+            baseRotation = transform.localRotation;
         }
 
         private void OnEnable()
@@ -61,6 +78,8 @@ namespace MobaTrainer.Gameplay
             action = null;
             baseState = "";
             wasWindup = dead = false;
+            yawVelocity = slowSpeed = lean = bank = settle = 0f;
+            if (transform.parent != null) viewYaw = transform.parent.eulerAngles.y;
             if (abilities != null) abilities.AbilityCast += OnAbilityCast;
             if (attack != null) attack.AttackCommitted += OnAttackCommitted;
             if (unit != null) unit.Damaged += OnDamaged;
@@ -154,10 +173,38 @@ namespace MobaTrainer.Gameplay
             UpdateAction(dt, moving);
 
             if (action != null && !moving) Base(action.name, 0.06f, time);
-            else if (moving) Base("Walk", 0.12f, 0f);
-            else Base("Idle", 0.18f, 0f);
+            else if (moving)
+            {
+                if (baseState != "Walk") otherFoot = !otherFoot;
+                Base("Walk", 0.12f, otherFoot ? walkLength * 0.5f : 0f);
+            }
+            else if (baseState == "Walk" && Find("Stop") is Clip stop)      // brake: the weight goes back, then settles
+            {
+                settle = stop.length;
+                animator.SetFloat(ActionSpeed, 1f);
+                Base("Stop", 0.09f, 0f);
+            }
+            else if (baseState == "Stop" && settle > 0.05f) settle -= dt;
+            else Base("Idle", 0.2f, 0f);
             animator.SetFloat(WalkSpeed, Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.55f, 2.4f));
             Upper(action != null && moving ? 1f : 0f, dt);
+        }
+
+        /// <summary>After the motor has turned the unit: the body follows a moment later and leans with its own weight.</summary>
+        private void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f || transform.parent == null) return;
+            float yaw = transform.parent.eulerAngles.y;
+            // An attack or spell turns the body at once: the shot leaves straight at the target.
+            bool aiming = action != null && !(looping && upperWeight > 0.5f);
+            if (aiming) { viewYaw = Mathf.MoveTowardsAngle(viewYaw, yaw, 5400f * dt); yawVelocity = 0f; }
+            else viewYaw = Mathf.SmoothDampAngle(viewYaw, yaw, ref yawVelocity, turnTime, Mathf.Infinity, dt);
+            slowSpeed = Mathf.Lerp(slowSpeed, dead ? 0f : speed, 1f - Mathf.Exp(-5f * dt));
+            float top = Mathf.Max(0.1f, walkClipSpeed), ease = 1f - Mathf.Exp(-13f * dt);
+            lean = Mathf.Lerp(lean, dead || aiming ? 0f : Mathf.Clamp((speed - slowSpeed) / top, -0.7f, 1f) * leanAngle, ease);
+            bank = Mathf.Lerp(bank, dead || aiming ? 0f : -Mathf.Clamp(yawVelocity / 420f, -1f, 1f) * Mathf.Clamp01(speed / top) * bankAngle, ease);
+            transform.localRotation = Quaternion.Euler(0f, Mathf.DeltaAngle(yaw, viewYaw), 0f) * Quaternion.Euler(lean, 0f, bank) * baseRotation;
         }
 
         private void UpdateAction(float dt, bool moving)

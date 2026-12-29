@@ -551,8 +551,8 @@ namespace MobaTrainer.Gameplay
                     }
                     d.position += to / dist * (back * dt);
                 }
-                float size = d.real ? 0.46f : 0.32f;
-                d.visual.Set(thickRing, d.position, Quaternion.Euler(18f, Time.time * 900f, 0f), new Vector3(size, 1f, size),
+                float size = d.real ? 0.62f : 0.42f;
+                d.visual.Set(star, d.position, Quaternion.Euler(18f, Time.time * 900f, 0f), new Vector3(size, 1f, size),
                     D.Colors[(int)W.Halo].WithAlpha(d.real ? 1f : 0.6f), ShotHeight);
                 discs[i] = d;
             }
@@ -897,7 +897,7 @@ namespace MobaTrainer.Gameplay
 
         private ComponentPool<Transform> projectilePool;
         private ComponentPool<GroundMarker> markerPool;
-        private Mesh thinRing, thickRing, rangeRing;
+        private Mesh thinRing, thickRing, rangeRing, star;
 
         private GroundMarker NewMarker()
         {
@@ -920,6 +920,7 @@ namespace MobaTrainer.Gameplay
             thinRing = MeshFactory.Ring(1f, 0.05f, 0.03f, 64);
             rangeRing = MeshFactory.Ring(1f, 0.008f, 0.004f, 96);
             thickRing = MeshFactory.Ring(1f, 0.24f, 0.05f, 48);
+            star = MeshFactory.Chakram(1f);
             coneMarker = NewMarker();
             coneMarker.gameObject.SetActive(false);
             orbit = new GroundMarker[10];
@@ -957,7 +958,7 @@ namespace MobaTrainer.Gameplay
                 if (orbit[i].gameObject.activeSelf != on) orbit[i].gameObject.SetActive(on);
                 if (!on) continue;
                 float a = Time.time * 2.4f + i * Mathf.PI * 2f / show;
-                orbit[i].Set(thickRing, self.Position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.05f, Quaternion.identity, new Vector3(0.17f, 1f, 0.17f), D.Colors[(int)W.Halo].WithAlpha(0.8f), 1.1f);
+                orbit[i].Set(star, self.Position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.05f, Quaternion.Euler(0f, Time.time * 420f, 0f), new Vector3(0.24f, 1f, 0.24f), D.Colors[(int)W.Halo].WithAlpha(0.8f), 1.1f);
             }
         }
     }

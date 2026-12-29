@@ -1,6 +1,6 @@
 """Armorer: the owner's Tripo Studio character (tripo/Armorer_Tripo.glb) made playable: arms cut free from a slimmer jacket, real hands in
-fingerless gloves instead of hands in the pockets, calm colours per garment instead of all black, scarf, headphones, chest strap,
-striped side straps, a stepped cleaver on the back, the shared skeleton and all clips.
+fingerless gloves instead of hands in the pockets, black hair, white skin, a black tank top with an open neckline and a choker, slate jacket,
+plum trousers, headphones, chest strap, striped side straps, a stepped cleaver on the back, the shared skeleton and all clips.
 First:  python tripo/prepare.py tripo/Armorer_Tripo.glb <work folder>          (needs numpy, scipy, Pillow; writes body.npz)
 Then:   blender -b --factory-startup -P build_armorer.py -- <output folder> [look|clips|export] <work folder>"""
 import sys, os
@@ -17,11 +17,11 @@ random.seed(7)
 C = lambda hex, dark, light, rough=.75, metal=0, glow=0, **k: dict(hex=hex, dark=dark, light=light, rough=rough, metal=metal, glow=glow, **k)
 STEEL = C("A9AFBD", "474B5A", "F6F8FF", .28, .9, brush=.2, fold=.4)
 BLK = dict(fold=.17, sky=.24, ao=.75, brush=.16, grain=.05)
-BLK = dict(fold=.17, sky=.24, ao=.75, brush=.16, grain=.05)
 M = paint.palette({
-    "scarf": C("3A6E4E", "15301F", "7DA887", .92, fold=.38, sky=.24, ao=.75, brush=.24), "phone": C("2E313B", "0D0E13", "7B8294", .42, .3, fold=.3, sky=.2, ao=.6, brush=.1), "strap": C("6E5628", "251B0C", "A68B52", .7, wear=.2, fold=.25, sky=.2, ao=.7, brush=.25),
+    "phone": C("2E313B", "0D0E13", "7B8294", .42, .3, fold=.3, sky=.2, ao=.6, brush=.1), "strap": C("33353F", "101116", "6C7080", .6, wear=.2, fold=.25, sky=.2, ao=.7, brush=.25),
     "web": C("2B2E3B", "0C0D13", "656A7E", .7, kind="hazard", pitch=.062, fold=.2, alt=("5D5B78", "1F1E2C", "9794B2"), sky=.2, ao=.6, brush=.16),
-    "glove": C("DDCBC7", "93717B", "EFE2DE", .66, kind="seam", brush=.05, grain=0, fold=.24, alt=("131317", "040405", "50515C"), bump=dict(seam=0, grain=.3)),
+    "glove": C("F2EDF1", "BDB2BF", "FFFFFF", .66, kind="seam", brush=.05, grain=0, fold=.24, alt=("131317", "040405", "50515C"), bump=dict(seam=0, grain=.3)),
+    "trim": C("1B1C22", "060608", "565A68", .8, kind="knit", ribs=70, bump=dict(rib=1.0), **BLK),
     "leather": C("0D0D10", "030304", "3E3F48", .42, wear=.12, bump=dict(brush=.5, grain=.6), **BLK),
     "silver": C("C2C5CE", "4C4F5B", "FFFFFF", .28, .8, brush=.35, fold=.6, bump=dict(brush=.8)),
     "steel": C("9CA2B0", "3A3D49", "F4F6FF", .30, .85, brush=.3, fold=.5, bump=dict(brush=.8)),
@@ -62,15 +62,32 @@ for s, sg in (("L", 1), ("R", -1)):
     m.add(pts, [tuple(f) if sg > 0 else tuple(reversed(f)) for f in hf], "glove", ["Hand." + s, "Forearm." + s], power=8, pat=[tuple(x) for x in seam.tolist()])
     mo = BODY["MOUTH_" + s]; c = V(mo.mean(0).tolist()); a = c - d1 * .034; b = c + d1 * .010
     m.tube("cuff", [a, a.lerp(b, .5), b, b + d1 * .003, b - d1 * .012], [(.040, .044), (.040, .043), (.036, .039), (.030, .033), (.024, .027)], ["Forearm." + s, "Hand." + s], steps=14, sides=40, caps=(0, 0), power=6)
-# ---- scarf, headphones resting on it, chest strap with a small pouch
-skin_ = (BODY["P"], BODY["F"]); top_ = tree((BODY["P"].tolist(), BODY["F"][BODY["WEAR"] == 1].tolist())); hip_ = tree((BODY["P"].tolist(), BODY["F"][(BODY["WEAR"] == 2) | (BODY["WEAR"] == 3)].tolist()))
-import tripo_scarf as X
-m.put("scarf", X.scarf(), ["Neck", "Chest"], power=3)
+# ---- choker with a steel ring, the rim of the tank top, headphones on the collar, chest strap with a small pouch
+skin_ = tree((BODY["P"].tolist(), BODY["F"])); top_ = tree((BODY["P"].tolist(), BODY["F"][BODY["WEAR"] == 1].tolist())); hip_ = tree((BODY["P"].tolist(), BODY["F"][(BODY["WEAR"] == 2) | (BODY["WEAR"] == 3)].tolist()))
+def round_neck(n=72):
+    """Distance of the neck from its middle line all around, without the drawn buckle."""
+    a = np.arange(n) / n * 2 * np.pi; R = []
+    for z in (1.700, 1.712, 1.724, 1.736):
+        r = np.array([(skin_.ray_cast(V((0, .045, z)), V((math.sin(q), -math.cos(q), 0)))[3] or .06) for q in a]); r = np.minimum(r, np.median(np.stack([np.roll(r, k) for k in range(-9, 10)]), 0) + .001)
+        for _ in range(6): r = (np.roll(r, 1) + 2 * r + np.roll(r, -1)) / 4
+        R.append(r)
+    return a, np.max(R, 0)
+na, nr = round_neck(); ring_ = lambda k, o, dz: V((math.sin(na[k % 72]) * (nr[k % 72] + o), .045 - math.cos(na[k % 72]) * (nr[k % 72] + o), 1.7165 - .010 * math.cos(na[k % 72]) + dz))      # lower in front
+g = [[ring_(k, o, dz) for dz, o in ((-.017, .0010), (-.015, .0044), (0, .0052), (.015, .0044), (.017, .0010))] for k in range(73)]
+m.sheet("leather", g, .003, ["Neck"], power=3)
+for dz in (-.0135, .0135): m.tube("silver", [ring_(k, .0062, dz) for k in range(73)], [(.0011, .0011)] * 73, ["Neck"], sides=6)
+q = ring_(0, .0105, 0); m.ring("silver", q + V((0, 0, -.012)), .0125, (.0021, .0021), ["Neck"], axis=(0, -1, .12), sides=26, wall=8); m.prim("box", "silver", q + V((0, .003, .002)), (.010, .006, .012), ["Neck"], bevel=.002)
+NECKLINE = lambda x: 1.566 + .125 * (abs(x) / .072) ** 2.5                              # open neck of the tank top; the material uses the same curve
+row = []
+for i in range(61):
+    x = -.071 + .142 * i / 60; h = skin_.ray_cast(V((x, -.40, NECKLINE(x))), V((0, 1, 0))); row.append(h[0] + V((0, -.0012, 0)))
+for _ in range(2): row = [row[0]] + [(row[i - 1] + row[i] * 2 + row[i + 1]) / 4 for i in range(1, 60)] + [row[60]]
+m.tube("trim", row, [(.0052, .0026)] * 61, ["Chest", "Spine", "Neck"], sides=10, power=4)
 for s, sg in (("L", 1), ("R", -1)):
-    c = V((sg * .098, -.088, 1.668)); ax = V((sg * .80, -.58, .10)).normalized(); HP = ["Chest", "Neck"]
+    c = V((sg * .124, -.076, 1.628)); ax = V((sg * .62, -.76, .16)).normalized(); HP = ["Chest"]
     m.prim("cyl", "phone", c, (.078, .078, .030), HP, axis=ax, bevel=.007, seg=28); m.prim("cyl", "leather", c - ax * .020, (.070, .070, .018), HP, axis=ax, bevel=.007, seg=28)
     m.ring("steel", c + ax * .0145, .0285, (.0024, .0024), HP, axis=ax, sides=28, wall=8); m.prim("cyl", "phone", c + ax * .016, (.036, .036, .006), HP, axis=ax, bevel=.002, seg=24)
-    m.tube("phone", [c + V((0, .010, .036)), c + V((sg * .014, .055, .040)), V((sg * .085, .085, 1.722)), V((0, .118, 1.735))], [(.0085, .0060)] * 4, HP, steps=16, sides=10, up=(0, 0, 1))
+    m.tube("phone", [c + V((0, .010, .036)), c + V((sg * .016, .060, .062)), V((sg * .096, .090, 1.722)), V((0, .128, 1.742))], [(.0085, .0060)] * 4, HP, steps=16, sides=10, up=(0, 0, 1))
 g = []
 for i in range(41):
     t = i / 40; cx, cz = -.098 + .205 * t, 1.565 - .345 * t; row = []
@@ -139,7 +156,8 @@ PIC = {k: bpy.data.images.load(p) for k, p in zip(("base", "mr", "normal"), (os.
 for k in ("mr", "normal"): PIC[k].colorspace_settings.name = "Non-Color"
 def picture(nt, k):
     n = nt.nodes.new("ShaderNodeTexImage"); n.image = PIC[k]; u = nt.nodes.new("ShaderNodeUVMap"); u.uv_map = "pic"; nt.links.new(u.outputs[0], n.inputs[0]); return n.outputs[0]
-def pic_color(nt, kind):
+TONES = [("2B323F", "748097", "BAC5D4"), ("050507", "14151A", "3E414D"), ("2B243A", "6B5E80", "A89ABC"), ("151316", "3A3439", "7D757A"), ("16161B", "3C3E47", "80838F"), ("020203", "0C0D12", "343743")]      # shadow, cloth, light: jacket, tank top, trousers, belt, boots, hair
+def pic_color(nt, kind, glow=False):
     """The picture gives light, folds and drawn details; every garment brings its own calm colour (WEAR). Skin, steel and the red patches stay."""
     g = paint.G(nt); c = picture(nt, "base")
     def ramp(v):
@@ -148,24 +166,51 @@ def pic_color(nt, kind):
     bw = g.new("RGBToBW"); g.link(c, bw.inputs[0]); lum = g.m("POWER", bw.outputs[0], .4545)
     if kind == 1: return ramp(g.m("MULTIPLY_ADD", g.m("MINIMUM", lum, .22), 3.4, -.16, clamp=True))                   # new sides of sleeves and jacket: the same cloth without patches
     if kind == 0:
-        sep = g.new("SeparateColor"); g.link(c, sep.inputs[0]); red = g.step(g.sub(g.m("POWER", sep.outputs[0], .4545), g.m("POWER", sep.outputs[1], .4545)), .15, .05); keep = g.m("MAXIMUM", red, g.step(lum, .45, .08))
+        fac = lambda n: g.new("Attribute", attribute_name=n).outputs["Fac"]; AND = g.mul; NOT = lambda q: g.sub(1, q); OR = lambda *q: q[0] if len(q) == 1 else g.m("MAXIMUM", q[0], OR(*q[1:]))
+        sep = g.new("SeparateColor"); g.link(c, sep.inputs[0]); r_, g_, b_ = (g.m("POWER", sep.outputs[i], .4545) for i in range(3)); red = g.step(g.sub(r_, g_), .15, .05); pale = g.step(lum, .45, .08)
         v = g.m("MULTIPLY_ADD", lum, 4.0, -.26, clamp=True); tone = ramp(v)
-        co = g.new("NewGeometry"); xyz = g.new("SeparateXYZ"); g.link(co.outputs["Position"], xyz.inputs[0]); X_, Z_ = xyz.outputs[0], xyz.outputs[2]                                    # netting over the front of the left thigh
+        both = [g.mix(g.m("MULTIPLY", v, 2, clamp=True), rgb(t[0]), g.mix(g.m("MULTIPLY_ADD", v, 2, -1, clamp=True), rgb(t[1]), rgb(t[2]))) for t in TONES[:2]]; tone = g.mix(fac("edge"), tone, g.mix(g.step(fac("shirt"), .5, .06), *both))
+        xyz = g.new("SeparateXYZ"); g.link(g.new("Attribute", attribute_name="rest").outputs["Vector"], xyz.inputs[0]); X_, Y_, Z_ = xyz.outputs                                                        # netting over the front of the left thigh
         tri = lambda q: g.m("ABSOLUTE", g.sub(g.m("FRACT", g.mul(q, 1 / .030)), .5)); lines = g.m("MAXIMUM", g.step(tri(g.add(X_, g.mul(Z_, .8))), .40, .05), g.step(tri(g.sub(X_, g.mul(Z_, .8))), .40, .05))
-        area = g.mul(g.mul(g.step(X_, .055, .004), g.sub(1, g.step(xyz.outputs[1], -.035, .01))), g.mul(g.step(Z_, .84, .004), g.sub(1, g.step(Z_, 1.055, .004))))
-        tone = g.mix(g.mul(area, g.sub(1, g.mul(lines, .85))), tone, g.mix(.55, tone, rgb("6E6474"))); vm = g.new("VectorMath", operation="MULTIPLY"); g.link(c, vm.inputs[0]); vm.inputs[1].default_value = (1.06, .97, .90); warm = g.mix(g.new("Attribute", attribute_name="skin").outputs["Fac"], c, vm.outputs[0])      # a little life in the pale skin
-        return g.mix(keep, tone, warm)
+        area = g.mul(g.mul(g.step(X_, .055, .004), g.sub(1, g.step(Y_, -.035, .01))), g.mul(g.step(Z_, .84, .004), g.sub(1, g.step(Z_, 1.055, .004))))
+        tone = g.mix(g.mul(area, g.sub(1, g.mul(lines, .85))), tone, g.mix(.55, tone, rgb("6E6474")))
+        # white skin: face, neck, belly, shoulders and the open neckline of the tank top. Yellowish bright bits are hair tips, grey ones metal.
+        head, inner = fac("head"), fac("inner"); ax = g.m("ABSOLUTE", X_); open_ = neck_open(g); column = AND(AND(head, NOT(g.step(Z_, 1.752, .008))), NOT(g.step(Y_, .078, .01)))
+        rosy = AND(AND(pale, NOT(red)), g.step(g.sub(b_, g_), -.004, .012)); own = AND(rosy, g.m("MAXIMUM", head, g.step(g.sub(r_, g_), .026, .010))); bare = OR(open_, column)
+        sl = g.m("MULTIPLY_ADD", lum, 2.5, -1.02, clamp=True); white = g.mix(sl, rgb("B9B1C0"), rgb("FFFCFD"))
+        bone = lambda x0, z0, x1, z1, w: g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", g.sub(Z_, g.m("MULTIPLY_ADD", g.sub(ax, x0), (z1 - z0) / (x1 - x0), z0)), w), 2), -1))                       # collarbones and the hollow between them
+        span = AND(g.step(ax, .010, .010), NOT(g.step(ax, .072, .02))); shade = g.m("MULTIPLY", AND(span, bone(.012, 1.6395, .072, 1.6560, .0055)), .55); lift = g.m("MULTIPLY", AND(span, bone(.012, 1.6500, .072, 1.6665, .0060)), 1.0)
+        pit = g.m("EXPONENT", g.mul(g.add(g.m("POWER", g.m("DIVIDE", X_, .011), 2), g.m("POWER", g.m("DIVIDE", g.sub(Z_, 1.6530), .012), 2)), -1)); mid = g.mul(g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", X_, .007), 2), -1)), .30)
+        chest = g.mix(g.m("MAXIMUM", g.m("MAXIMUM", shade, g.mul(pit, .5)), mid), rgb("F3EEF2"), rgb("B4AAB9")); chest = g.mix(g.mul(lift, .8), chest, rgb("FFFDFE")); chest = g.mix(g.mul(g.step(Z_, 1.700, .03), .35), chest, rgb("B9B1C0"))
+        keep = AND(OR(red, pale), NOT(AND(head, NOT(OR(red, rosy)))))
+        out = g.mix(keep, tone, c); out = g.mix(own, out, white); out = g.mix(bare, out, g.mix(AND(column, NOT(open_)), chest, g.mix(.5, white, rgb("F1ECF0"))))
+        return g.mix(g.mul(OR(own, bare), SKIN_GLOW), rgb("000000"), out) if glow else out
     if kind == 2: return g.mix(g.new("TexNoise").outputs[0], rgb("1B1E2A"), rgb("2A2E3E"))                         # where a hand was in the pocket
-def pic_part(nt, i): s = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(picture(nt, "mr"), s.inputs[0]); return s.outputs[i]
+SKIN_GLOW = .16                                                                          # the white skin stays white on the side away from the sun
+def neck_open(g):
+    xyz = g.new("SeparateXYZ"); g.link(g.new("Attribute", attribute_name="rest").outputs["Vector"], xyz.inputs[0]); line = g.m("MULTIPLY_ADD", g.m("POWER", g.m("DIVIDE", g.m("ABSOLUTE", xyz.outputs[0]), .072), 2.5), .125, 1.566)
+    return g.mul(g.new("Attribute", attribute_name="inner").outputs["Fac"], g.step(g.sub(xyz.outputs[2], line), 0, .0015))
+def pic_part(nt, i):                                                                      # 1 roughness, 2 metal; bare skin is neither polished nor metal
+    g = paint.G(nt); s = g.new("SeparateColor"); g.link(picture(nt, "mr"), s.inputs[0]); o = neck_open(g); return g.add(g.mul(s.outputs[i], g.sub(1, o)), g.mul(o, .62 if i == 1 else 0))
 def pic_normal(nt): n = nt.nodes.new("ShaderNodeNormalMap"); n.uv_map = "pic"; nt.links.new(picture(nt, "normal"), n.inputs[1]); return n.outputs[0]
 me = bpy.data.meshes.new("Armorer"); me.from_pydata(BODY["P"].tolist(), [], BODY["F"].tolist()); me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
 me.uv_layers.new(name="UVMap"); me.uv_layers.new(name="pic").data.foreach_set("uv", BODY["UV"].astype(np.float32).ravel()); KIND = np.where(BODY["KIND"] == 3, 2, BODY["KIND"])
 for k in range(3):
     mt = bpy.data.materials.new("pic%d" % k); mt.use_nodes = True; nt = mt.node_tree; bs = nt.nodes["Principled BSDF"]; me.materials.append(mt)
     nt.links.new(pic_color(nt, k), bs.inputs["Base Color"]); nt.links.new(pic_part(nt, 1), bs.inputs["Roughness"]); nt.links.new(pic_part(nt, 2), bs.inputs["Metallic"]); nt.links.new(pic_normal(nt), bs.inputs["Normal"])
-TONES = [("2B323F", "748097", "BAC5D4"), ("33212A", "835F69", "B8949C"), ("2B243A", "6B5E80", "A89ABC"), ("151316", "3A3439", "7D757A"), ("16161B", "3C3E47", "80838F"), ("0E2A35", "2E7186", "82CBD1")]      # shadow, cloth, light: jacket, top, trousers, belt, boots, hair
-me.attributes.new("skin", "FLOAT", "FACE").data.foreach_set("value", ((BODY["WEAR"] == 5) | (BODY["WEAR"] == 1)).astype(np.float32))
-for k in range(3): me.attributes.new("tone%d" % k, "FLOAT_COLOR", "FACE").data.foreach_set("color", np.array([rgb(t[k]) for t in TONES], np.float32)[BODY["WEAR"]].ravel())
+ct = BODY["P"][BODY["F"]].mean(1); lo = [1.54, 1.56, 1.60, 1.63, 1.655, 1.675, 1.69, 1.70]                             # the shirt between the jacket edges, up to the choker
+inner = (BODY["REG"] == 0) & (BODY["KIND"] == 0) & (ct[:, 2] > 1.545) & (ct[:, 2] < 1.752) & np.where(ct[:, 2] < 1.695, (ct[:, 0] > np.interp(ct[:, 2], lo, [-.100, -.101, -.103, -.098, -.093, -.078, -.068, -.064])) & (ct[:, 0] < np.interp(ct[:, 2], lo, [.066, .070, .078, .087, .091, .085, .072, .064])) & (ct[:, 1] < np.interp(ct[:, 2], lo, [-.045, -.040, -.022, .008, .040, .064, .080, .085])), np.hypot(ct[:, 0] / .066, (ct[:, 1] - .045) / .068) < 1.15)
+WEAR = np.where(inner & (BODY["WEAR"] == 0), 1, BODY["WEAR"])
+def tidy_edge(w, k, rounds=8):
+    """A clean line between the shirt and the jacket: every triangle takes the side most of its neighbours are on."""
+    f = BODY["F"]; q = (w == k).astype(float); free = np.isin(w, (0, 1)) & (BODY["REG"] == 0) & (ct[:, 2] > 1.25)
+    for _ in range(rounds): v = np.zeros(len(BODY["P"])); c = v.copy(); np.add.at(v, f.ravel(), np.repeat(q, 3)); np.add.at(c, f.ravel(), 1); q = np.where(free, (v / np.maximum(c, 1))[f].mean(1), q)
+    return np.where(free, np.where(q > .5, k, 0), w)
+WEAR = tidy_edge(WEAR, 1); near = (BODY["REG"] == 0) & np.isin(WEAR, (0, 1)) & (ct[:, 2] > 1.25); sv = np.zeros(len(BODY["P"])); sc = sv.copy(); np.add.at(sv, BODY["F"].ravel(), np.repeat((WEAR == 1).astype(float), 3)); np.add.at(sc, BODY["F"].ravel(), 1); sv /= np.maximum(sc, 1)
+for _ in range(3): a_ = sv[BODY["F"]].mean(1); sv = np.zeros(len(sv)); np.add.at(sv, BODY["F"].ravel(), np.repeat(a_, 3)); sv /= np.maximum(sc, 1)
+me.attributes.new("shirt", "FLOAT", "POINT").data.foreach_set("value", sv.astype(np.float32)); me.attributes.new("edge", "FLOAT", "FACE").data.foreach_set("value", near.astype(np.float32)); me.attributes.new("rest", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", BODY["P"].astype(np.float32).ravel())
+for n, q in (("head", WEAR == 5), ("inner", inner)): me.attributes.new(n, "FLOAT", "FACE").data.foreach_set("value", q.astype(np.float32))
+for k in range(3): me.attributes.new("tone%d" % k, "FLOAT_COLOR", "FACE").data.foreach_set("color", np.array([rgb(t[k]) for t in TONES], np.float32)[WEAR].ravel())
 me.polygons.foreach_set("material_index", KIND.astype(int).tolist()); me.attributes.new("chart", "INT", "FACE").data.foreach_set("value", BODY["CHART"].astype(int).tolist()); gear.data.attributes.new("chart", "INT", "FACE").data.foreach_set("value", [-1] * len(gear.data.polygons))
 body = bpy.data.objects.new("Armorer", me); bpy.context.collection.objects.link(body)
 for i, n in enumerate(BODY["names"]):
@@ -210,12 +255,14 @@ def idle(f):                                                                    
     return p
 A.clip("Idle", 80, idle, loop=True)
 
-def arms(u, s, c):
-    return {"hand.R": (-.285, -.14 + .10 * c, 1.12 - .03 * c), "aim.R": (.18, -.85, -.42 + .16 * c), "top.R": (0, -.3, 1), "elbow.R": (-.6, 1, -.1),
-            "hand.L": (.30, -.08 - .13 * c, 1.11 + .04 * c), "aim.L": (-.12, -.80, -.55 - .20 * c), "top.L": (0, -.4, 1), "elbow.L": (.6, 1, -.1)}
-walk, speed = run_cycle(20, stride=.37, lift=.24, lean=13, arms=arms)
-A.clip("Walk", 20, walk, loop=True, wind=(0, 11, 0))
+def arms(u, s, c):                                                                   # c = 1: left leg in front, right hand in front. The guns lag a little behind the wrists.
+    lag = math.cos(2 * math.pi * (u - .13)); f, b = max(0.0, c), max(0.0, -c)
+    return {"hand.R": (-.292 + .035 * f, -.115 - .135 * c, 1.125 + .050 * f + .030 * b), "aim.R": (-.02 + .10 * f, -.86, -.50 + .20 * lag), "top.R": (-.12, -.45, 1), "elbow.R": (-.75, 1, -.15),
+            "hand.L": (.292 - .055 * b, -.085 + .175 * c, 1.115 + .085 * b + .035 * f), "aim.L": (-.06 - .16 * b, -.80, -.55 - .30 * lag), "top.L": (.10, -.45, 1), "elbow.L": (.75, 1, -.15)}
+walk, speed = run_cycle(24, front=.275, back=.425, stance=.37, lift=.29, lean=13, arms=arms)
+A.clip("Walk", 24, walk, loop=True, wind=(0, 11, 0))
 print("WALKSPEED", round(speed * Fitted.leg, 4))
+A.clip("Stop", 11, brake())
 
 A.clip("Attack", 18, keyed([(0, {}, "io"), (4, up(AIM_R, {"hand.R": (-.09, -.46, 1.42), "chest": (2, 0, 8)}), "out"), (6, AIM_R, "io"),
     (8, up(AIM_R, {"hand.R": (-.11, -.33, 1.50), "aim.R": (.02, -1, .34), "chest": (-6, 0, 3), "hips": (.01, .01, -.045), "clav.R": (0, 6, 0)}), "snap"), (11, up(AIM_R, {"hand.R": (-.10, -.44, 1.44), "aim.R": (.01, -1, .05)}), "io"), (18, {}, "io")], BASE))
@@ -310,7 +357,7 @@ elif MODE == "clips":
 elif MODE == "export":
     pics = {"pic%d" % k: k for k in range(3)}; col = {k: (lambda nt, q=q["paint"]: paint.color(nt, q)) for k, q in M.items()}; bmp = {k: (lambda nt, q=q["paint"]: paint.bump(nt, q)) for k, q in M.items()}
     col.update({n: (lambda nt, k=k: pic_color(nt, k)) for n, k in pics.items()}); bmp.update({n: pic_normal for n in pics})
-    bake([body], OUT, "Armorer", 2048, col, bmp, layout, {n: (lambda nt, what: pic_part(nt, 2 if what == "metal" else 1)) for n in pics})
+    bake([body], OUT, "Armorer", 2048, col, bmp, layout, {n: (lambda nt, what, k=k: (pic_color(nt, 0, True) if k == 0 else None) if what == "glow" else pic_part(nt, 2 if what == "metal" else 1)) for n, k in pics.items()})
     body.data.uv_layers.remove(body.data.uv_layers["pic"])
     export(f"{OUT}/Armorer.fbx", [arm, body])
     bpy.ops.file.pack_all()

@@ -113,6 +113,7 @@ namespace MobaTrainer.UI
         private void OnEnable()
         {
             if (InputManager.Instance != null) InputManager.Instance.BindingsChanged += RefreshKeys;
+            RefreshKeys();   // a key changed in the settings while the bar was hidden
         }
 
         private void OnDisable()

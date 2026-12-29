@@ -433,7 +433,9 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 
 ## 17. The Armorer (2026-12-28): five-weapon marksman
 
-Third hero (Settings > Combat > Champion). An original character: a pale gunslinger with messy teal hair, a green scarf with headphones resting on it, a choker, a slim slate jacket with a silver cross and red blocks on the sleeve, a plum crop top with a chest strap, baggy cargos with netting on one thigh, striped webbing on the hips, combat boots and a narrow stepped cleaver on the back (decoration only). Few, calm colours, and never plain black. Drawn 25% larger than the other heroes (`ArmorerSize`) so the outfit reads well from the game camera; hitbox and ranges are the same. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+Third hero (Settings > Combat > Champion). An original character: a gunslinger with messy black hair and pure white skin, a choker, headphones around the neck, a black tank top with a grey rim and a chest strap under a slim slate jacket with a silver cross and red blocks on the sleeve, baggy cargos with netting on one thigh, striped webbing on the hips, combat boots and a narrow stepped cleaver on the back (decoration only). Few, calm colours, and never plain black. Drawn 25% larger than the other heroes (`ArmorerSize`) so the outfit reads well from the game camera; hitbox and ranges are the same. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+
+**Weapons (v51):** one family, polished moonstone blades around a slim dark core, wound grips with a small crescent hook. Longsight: needle-thin slit rifle, green tip. Leech: scythe pistol with a long and a short crescent, red edges. Anchor: ring cannon with a violet orb and two horns. Cinder: pistol opening into a wide crescent mouth, blue. Halo: throwing star with four hooked blades. Sentry: the star on three curved blades. The same colours are used for shots, marks and the HUD (`ArsenalData.Colors`); thrown discs are small stars (`MeshFactory.Chakram`).
 
 **Rotation:** two weapons in hand, three on the rack, 20 charges each (the reference has 50; shorter here so the rotation comes up more often). An attack costs 1, Q costs 10 (or whatever is left). Only Q and W: no E and no R. An empty weapon goes to the back of the rack; the next one takes its hand, its Q waits 1.5 s and W is blocked for 1 s. Each weapon keeps its own Q cooldown.
 
@@ -476,7 +478,7 @@ Shackle has no off-hand effect, as in the reference.
 
 All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a blue coat as the second entry), Arcanist and Armorer with five weapons and the sentry. All are original designs.
 
-| Hero | Clips besides Idle, Walk, Attack, Blink, Hit, Death |
+| Hero | Clips besides Idle, Walk, Stop, Attack, Blink, Hit, Death |
 |---|---|
 | Wayfarer | Bolt (Q), Wave (W), Shift (E) |
 | Arcanist | Charge (Q held, loop), Beam (Q released), RuneBlast (W), ShockOrb (E) |
@@ -487,16 +489,20 @@ All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a
 - A cancelled attack drops its clip at once. Moving after the shot cuts the follow-through, so orb-walking looks crisp.
 - An upper body layer keeps an action going while the legs run (Barrage, Charge, right after a shot).
 - Walk speed follows the real ground speed, so the planted foot stays where it is.
+- Running (v51, `run_cycle` in `hero_lib.py`): arms swing against the legs, hips and shoulders turn against each other, the body dips on the landing foot. Every other start begins with the other foot.
+- Weight (v51, looks only): the body swings into a new direction within about 0.1 s, banks into turns, leans into a start and back when it stops, and a `Stop` clip settles the stand. The motor still turns and moves at once, so controls and hit tests are unchanged. Values: `turnTime`, `leanAngle`, `bankAngle` in `HeroAnimator`.
 - Coat tails, straps, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
 
-**Looks (v50):** semi-realistic proportions instead of toy shapes, for all three heroes. About 165,000 to 187,000 triangles each, the Armorer about 120,000.
+**Looks (v51):** semi-realistic proportions instead of toy shapes, for all three heroes. About 165,000 to 187,000 triangles each, the Armorer about 120,000.
 - Armorer: see section 17.
 - Wayfarer: chestnut hair, golden scarf, long teal coat with gold edging, plated gauntlet and pauldron with focus stones on the right arm, tall boots. The blue entry is the same model with its own texture.
 - Arcanist: old rune scholar with long white hair and beard, indigo robe with gold bands, star-stitched mantle, rune stole, gnarled crystal staff, two floating rune stones.
 
 **How they are built:** `anatomy.py` holds the shared body, heads and hands, sculpted from blended volumes (`sculpt.py`). `outfit.py` puts garments, trims, badges, faces and hair strands on it. The other heroes' clothes are in `wayfarer_shape.py` and `arcanist_shape.py`, draped with Blender's cloth simulation. `paint.py` paints the colours (shadow, base and light colour per material, chosen by folds, occlusion and height). Simulated cloth is cached in the temp folder, so only changed garments are simulated again.
 
-**Armorer from a Tripo character (v50):** the body is the owner's own Tripo Studio model, `tripo/Armorer_Tripo.glb`. `tripo/prepare.py` (normal Python with numpy, scipy and Pillow; `tripo/glb.py` reads the file) cuts the arms free from the jacket, closes both sides, slims the sleeves, removes the hands from the pockets, sorts the triangles into garments (`WEAR`), refines the mesh and cuts it into pattern pieces for the texture. `build_armorer.py` adds hands in fingerless gloves, scarf (`tripo_scarf.py`), headphones, straps and cleaver, gives every garment its own colour ramp (`TONES`: the picture only supplies light and folds), fits the skeleton and the clips and bakes the textures, including `Armorer_Normal.png`. `AtlasMaterial` uses a `_Normal.png` when there is one.
+**Armorer from a Tripo character (v50):** the body is the owner's own Tripo Studio model, `tripo/Armorer_Tripo.glb`. `tripo/prepare.py` (normal Python with numpy, scipy and Pillow; `tripo/glb.py` reads the file) cuts the arms free from the jacket, closes both sides, slims the sleeves, removes the hands from the pockets, sorts the triangles into garments (`WEAR`), refines the mesh and cuts it into pattern pieces for the texture. `build_armorer.py` adds hands in fingerless gloves, choker, headphones, neckline of the tank top, straps and cleaver, gives every garment its own colour ramp (`TONES`: the picture only supplies light and folds), fits the skeleton and the clips and bakes the textures, including `Armorer_Normal.png`. `AtlasMaterial` uses a `_Normal.png` when there is one.
+
+`weapons.py` traces the weapons from a side drawing: every plate is lofted between two edge lines given in pixels, so a shape is changed by moving those points.
 
 In the clips, robe chains can collide with the legs (`collide` in `Animator`) and cloth rests on the ground instead of sinking into it.
 

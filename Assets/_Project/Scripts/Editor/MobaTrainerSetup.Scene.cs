@@ -437,9 +437,9 @@ namespace MobaTrainer.EditorTools
             // Heroes modelled in Blender; the older models only step in when an FBX is missing.
             // The number is the ground speed of the Walk clip, printed by the Blender script (WALKSPEED).
             string[] wayfarerClips = { "Bolt", "Wave", "Shift" };
-            CharacterBuild hero = BuildBlenderHero(visual.transform, "Wayfarer", 2.7143f, wayfarerClips) ?? BuildAnimeHero(visual.transform) ?? BuildCharacter(visual.transform, PlayerLook, false);
-            CharacterBuild heroBlue = BuildBlenderHero(visual.transform, "Wayfarer", 2.7143f, wayfarerClips, "WayfarerBlue") ?? hero;
-            CharacterBuild mage = BuildBlenderHero(visual.transform, "Arcanist", 2.1429f, new[] { "Beam", "RuneBlast", "ShockOrb" }) ?? BuildMageCharacter(visual.transform, false);
+            CharacterBuild hero = BuildBlenderHero(visual.transform, "Wayfarer", 3.2344f, wayfarerClips) ?? BuildAnimeHero(visual.transform) ?? BuildCharacter(visual.transform, PlayerLook, false);
+            CharacterBuild heroBlue = BuildBlenderHero(visual.transform, "Wayfarer", 3.2344f, wayfarerClips, "WayfarerBlue") ?? hero;
+            CharacterBuild mage = BuildBlenderHero(visual.transform, "Arcanist", 2.6122f, new[] { "Beam", "RuneBlast", "ShockOrb" }) ?? BuildMageCharacter(visual.transform, false);
             ArmorerBuild armorer = BuildArmorer(visual.transform, parent);
             foreach (CharacterBuild other in new[] { heroBlue, mage, armorer.body }) if (other != hero) other.model.gameObject.SetActive(false);
 

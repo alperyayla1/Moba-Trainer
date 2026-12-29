@@ -7,7 +7,8 @@ using UnityEngine;
 namespace MobaTrainer.EditorTools
 {
     /// <summary>
-    /// The Armorer (five-weapon marksman): teal hair, green scarf, headphones, slim slate jacket and baggy cargos. The body is
+    /// The Armorer (five-weapon marksman): black hair, white skin, choker and headphones, a black tank top under a slim
+    /// slate jacket, baggy cargos; the weapons are moonstone blades. The body is
     /// the owner's Tripo Studio character, reworked in Blender like the weapons and the sentry (Design Preview/Heroes). Both
     /// hands hold a weapon; ArsenalKit shows the right one of the five in each.
     /// </summary>
@@ -52,7 +53,7 @@ namespace MobaTrainer.EditorTools
         // ------------------------------------------------------------------ model
 
         /// <summary>Ground speed of the Walk clip in Blender units (printed by build_armorer.py).</summary>
-        private const float ArmorerWalkSpeed = 2.8991f;
+        private const float ArmorerWalkSpeed = 2.5941f;
 
         /// <summary>Drawn larger than the other heroes so the dark outfit stays readable from the game camera.</summary>
         private const float ArmorerSize = 1.25f;
