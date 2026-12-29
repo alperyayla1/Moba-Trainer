@@ -258,7 +258,7 @@ class Fitted(Animator):
         x, y, z = p["hips"]; p["hips"] = (x, y, z * self.leg)
         return super().solve(p)
 READY = {  # tall and side-on, left shoulder towards the enemy, weight on the right leg, eyes over the collar: right gun low beside the hip, left one held loosely in front
-    "hips": (-.040, .030, -.034), "hips_r": (2, 4, -30), "spine": (4, -3, 6), "chest": (9, -3, 4), "neck": (9, 0, 9), "head": (3, 3, 13),
+    "hips": (-.040, .030, -.034), "hips_r": (1, 4, -28), "spine": (-1, -3, 6), "chest": (-1, -3, 4), "neck": (1, 0, 9), "head": (2, 2, 12),
     "hand.R": (-.365, -.045, 1.085), "elbow.R": (-1, .75, .1), "aim.R": (.16, -.82, -.52), "top.R": (-.12, -.45, .88),
     "hand.L": (.250, -.350, 1.225), "elbow.L": (1, .35, -.25), "aim.L": (-.22, -.90, .12), "top.L": (.10, -.2, 1),
     "clav.L": (0, -3, -5), "clav.R": (0, 4, 6),
@@ -283,30 +283,49 @@ def idle(f):                                                                    
     return p
 A.clip("Idle", 80, idle, loop=True)
 
-REST = {**BASE,  # nobody around: standing tall on the right leg, left hip loose, body side-on, looking over the left shoulder
-    "hips": (-.050, .020, -.014), "hips_r": (-3, 5, -34), "spine": (3, -5, 7), "chest": (5, -3, 6), "neck": (9, 0, 9), "head": (6, -4, 15),
-    "hand.R": (-.350, -.030, 1.010), "elbow.R": (-1, .75, 0), "aim.R": (.10, -.62, -.80), "top.R": (-.2, -.8, .5),
-    "hand.L": (.300, -.245, 1.300), "elbow.L": (1, .35, -.8), "aim.L": (.62, -.10, .78), "top.L": (.2, .8, .1),
-    "foot.L": (.150, -.150, .10), "foot_r.L": (0, 0, 16), "foot.R": (-.105, .055, .10), "foot_r.R": (0, 0, -44), "knee.R": (-.55, -1, 0), "knee.L": (.32, -1, 0)}
-def rest(f):                                                                         # an easy sway with a quiet nod, as if listening to music
-    a = 2 * math.pi * f / 64; beat = lambda lag: math.sin(2 * a - lag)
-    p = dict(REST); q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))
-    q("hips", .010 * math.sin(a), 0, -.007 + .007 * beat(0)); q("hips_r", 0, 1.6 * math.sin(a), 1.5 * math.sin(a - .3)); q("spine", .8 * beat(.4), -1.0 * math.sin(a - .3), 0); q("chest", 1.4 * beat(.8), -1.2 * math.sin(a - .5), -1.5 * math.sin(a - .4))
-    q("neck", 1.8 * beat(1.2), 0, 0); q("head", 2.6 * beat(1.6), 1.6 * math.sin(a - .8), 2.5 * math.sin(a - .9))
-    for s, lag in (("L", 1.1), ("R", 1.5)): q("hand." + s, .006 * math.sin(a - lag), 0, .008 * beat(lag)); q("aim." + s, .03 * math.sin(a - lag), .04 * beat(lag + .4), 0)
-    return p
-A.clip("Rest", 64, rest, loop=True)
+# Nobody around: an own way to stand for every weapon in the right hand, always with a long, straight back.
+STAND = {**BASE, "hips": (-.045, .015, -.012), "hips_r": (0, 4, -26), "spine": (-1, -4, 5), "chest": (-1, -2, 5), "neck": (1, 0, 8), "head": (2, -2, 11), "clav.L": (0, 2, -3), "clav.R": (0, -2, 3),
+    "hand.L": (.340, -.060, 1.000), "elbow.L": (1, .8, 0), "aim.L": (.12, -.55, -.85), "top.L": (.15, -.85, .5),
+    "foot.L": (.135, -.120, .10), "foot_r.L": (0, 0, 14), "foot.R": (-.105, .050, .10), "foot_r.R": (0, 0, -38), "knee.R": (-.45, -1, 0), "knee.L": (.28, -1, 0)}
+STANCES = {
+    "Longsight": {"hand.R": (-.300, -.200, 1.120), "elbow.R": (-1, .7, -.3), "aim.R": (-.10, .10, 1), "top.R": (-.2, -1, .1)},                              # the rifle upright against the shoulder
+    "Leech": {"hips_r": (0, -4, 18), "spine": (-1, 4, -4), "chest": (0, 3, -4), "neck": (1, 0, -6), "head": (1, 5, -8), "hips": (.040, .010, -.012),    # weight on the left leg, the blade raised beside the chest
+        "hand.R": (-.300, -.300, 1.330), "elbow.R": (-1, .3, -.8), "aim.R": (.10, -.55, .85), "top.R": (.1, .85, .5),
+        "foot.R": (-.150, -.130, .10), "foot_r.R": (0, 0, -20), "foot.L": (.095, .040, .10), "foot_r.L": (0, 0, 26)},
+    "Anchor": {"hips": (0, .010, -.030), "hips_r": (-1, 0, -8), "spine": (-2, -4, 2), "chest": (-2, -4, 2), "neck": (2, 0, 2), "head": (3, 2, 3),            # feet apart, the heavy cannon hangs down, the back holds against it
+        "hand.R": (-.355, -.060, 1.000), "elbow.R": (-1, .8, 0), "aim.R": (.02, -.45, -.9), "top.R": (0, -.9, .45),
+        "hand.L": (.290, -.040, 1.120), "elbow.L": (1, .35, .1), "aim.L": (.25, .50, -.85), "top.L": (.3, .7, .5),
+        "foot.L": (.200, -.060, .10), "foot_r.L": (0, 0, 20), "foot.R": (-.200, .030, .10), "foot_r.R": (0, 0, -26)},
+    "Cinder": {"hips": (-.030, .020, -.035), "hips_r": (0, 3, -34), "spine": (-1, -3, 8), "chest": (-1, -2, 8), "neck": (1, 0, 10), "head": (0, -4, 12),    # wide and side-on, the burner lies over the shoulder
+        "hand.R": (-.235, -.250, 1.400), "elbow.R": (-1, -.1, -.9), "aim.R": (-.22, .85, .50), "top.R": (0, -.5, .85),
+        "foot.L": (.190, -.170, .10), "foot_r.L": (0, 0, 10), "foot.R": (-.165, .090, .10), "foot_r.R": (0, 0, -48)},
+    "Halo": {"hips": (-.020, .005, -.006), "hips_r": (0, 2, 10), "spine": (-1, -2, -2), "chest": (-1, -2, -2), "neck": (1, 0, -3), "head": (4, 2, -6),      # feet close together, the disc floats on the raised hand
+        "hand.R": (-.330, -.330, 1.360), "elbow.R": (-1, .4, -.8), "aim.R": (-.15, -.95, .25), "top.R": (0, .25, 1),
+        "foot.L": (.075, -.060, .10), "foot_r.L": (0, 0, 12), "foot.R": (-.080, .030, .10), "foot_r.R": (0, 0, -16)},
+}
+def stand(weapon):                                                                   # breathing and a slow shift between the feet; every weapon in its own time, so no two look alike
+    n = {"Longsight": 88, "Leech": 72, "Anchor": 96, "Cinder": 80, "Halo": 64}[weapon]; calm = {"Anchor": .7, "Halo": 1.2}.get(weapon, 1.0)
+    def pose(f):
+        a = 2 * math.pi * f / n; beat = lambda lag: math.sin(2 * a - lag)
+        p = {**STAND, **STANCES[weapon]}; q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))
+        q("hips", .009 * calm * math.sin(a), .004 * math.sin(a + .5), -.005 + .005 * beat(0)); q("hips_r", 0, 1.4 * calm * math.sin(a), 1.6 * calm * math.sin(a - .3)); q("spine", .6 * beat(.4), -.9 * calm * math.sin(a - .3), 0)
+        q("chest", -1.1 * beat(.8), -1.0 * calm * math.sin(a - .5), -1.4 * calm * math.sin(a - .4)); q("neck", .5 * beat(1.2), 0, 0); q("head", 1.0 * beat(1.6), 1.2 * math.sin(a - .8), 2.6 * math.sin(a - .9))
+        for s, lag in (("L", 1.1), ("R", 1.5)): q("hand." + s, .005 * math.sin(a - lag), .004 * math.sin(a - lag - .6), .008 * beat(lag)); q("aim." + s, .025 * math.sin(a - lag), .03 * beat(lag + .4), 0)
+        if weapon == "Halo": q("hand.R", 0, 0, .014 * math.sin(a - .5))
+        return p
+    return n, pose
+for w_ in STANCES: A.clip("Stand" + w_, *stand(w_), loop=True)
 
 def arms(u, wave):                                                                   # elbows out: the right hand keeps its gun beside the hip, the left one floats loosely in front of the belt and follows a moment late
     step, sw, late = wave(2 * u, .43), wave(u, .06), wave(u, .17)                       # sw = -1: right leg in front, left hand in front
-    return {"hand.R": (-.375 + .008 * late, -.055 - .035 * sw, 1.105 + .014 * step), "elbow.R": (-1, .62, .10), "aim.R": (.10 + .03 * late, -.80, -.58 - .05 * step), "top.R": (-.15, -.50, .85),
-            "hand.L": (.235 + .030 * sw, -.365 + .062 * sw, 1.155 - .018 * late + .012 * step), "elbow.L": (1, .30, .05 + .10 * sw), "aim.L": (-.42 - .10 * late, -.80, -.20 + .10 * late), "top.L": (.12, -.20, .95)}
-walk, speed = stride(24, front=.26, back=.39, stance=.38, width=.036, lean=32, sink=.022, bounce=.022, sway=.024, twist=9, drop=6, turn=-9, out=3, kick=.95, toe=50, look=.16, bend=(.16, .36, .44, .22), tilt=(4, 5), hunch=(9, 4), arms=arms)
+    return {"hand.R": (-.375 + .008 * late, -.055 - .035 * sw, 1.105 + .014 * step), "elbow.R": (-.85, .85, .05), "aim.R": (.10 + .03 * late, -.80, -.58 - .05 * step), "top.R": (-.15, -.50, .85),
+            "hand.L": (.235 + .030 * sw, -.365 + .062 * sw, 1.155 - .018 * late + .012 * step), "elbow.L": (.85, .55, .02 + .10 * sw), "aim.L": (-.42 - .10 * late, -.80, -.20 + .10 * late), "top.L": (.12, -.20, .95)}
+walk, speed = stride(24, front=.26, back=.39, stance=.38, width=.036, lean=8, sink=.022, bounce=.022, sway=.024, twist=9, drop=6, turn=-9, out=3, kick=.95, toe=50, look=.55, bend=(.45, .20, .10, .25), tilt=(3, 5), hunch=(1, 0), arms=arms)
 A.clip("Walk", 24, walk, loop=True, wind=(0, 11, 0))
 print("WALKSPEED", round(speed * Fitted.leg, 4))
 A.clip("Stop", 11, keyed([                                                              # the last step: the lean runs out, the chest straightens, the hands swing on and settle
-    (0, {"hips": (-.020, .015, -.056), "hips_r": (6, 2, -20), "spine": (9, -1, 3), "chest": (13, -2, 1), "neck": (9, 0, 6), "head": (0, 3, 10), "hand.R": (-.375, -.060, 1.100), "hand.L": (.240, -.350, 1.165), "aim.L": (-.36, -.86, -.08), "foot.L": (.100, -.215, .102), "foot_r.L": (-5, 0, 6)}, "io"),
-    (4, {"hips": (-.034, .036, -.048), "hips_r": (1, 4, -29), "spine": (3, -3, 6), "chest": (7, -3, 4), "head": (1, 3, 13), "hand.R": (-.365, -.066, 1.094), "hand.L": (.250, -.372, 1.215), "foot.L": (.112, -.165, .10)}, "io"), (11, {}, "io")], BASE))
+    (0, {"hips": (-.020, .015, -.056), "hips_r": (4, 2, -18), "spine": (1, -1, 3), "chest": (2, -2, 1), "neck": (2, 0, 6), "head": (-2, 3, 10), "hand.R": (-.375, -.060, 1.100), "hand.L": (.240, -.350, 1.165), "aim.L": (-.36, -.86, -.08), "foot.L": (.100, -.215, .102), "foot_r.L": (-5, 0, 6)}, "io"),
+    (4, {"hips": (-.034, .036, -.048), "hips_r": (-1, 4, -27), "spine": (-2, -3, 6), "chest": (-2, -3, 4), "head": (3, 2, 12), "hand.R": (-.365, -.066, 1.094), "hand.L": (.250, -.372, 1.215), "foot.L": (.112, -.165, .10)}, "io"), (11, {}, "io")], BASE))
 
 A.clip("Attack", 18, keyed([(0, {}, "io"), (4, up(AIM_R, {"hand.R": (-.09, -.46, 1.42), "chest": (2, 0, 8)}), "out"), (6, AIM_R, "io"),
     (8, up(AIM_R, {"hand.R": (-.11, -.33, 1.50), "aim.R": (.02, -1, .34), "chest": (-6, 0, 3), "hips": (.01, .01, -.045), "clav.R": (0, 6, 0)}), "snap"), (11, up(AIM_R, {"hand.R": (-.10, -.44, 1.44), "aim.R": (.01, -1, .05)}), "io"), (18, {}, "io")], BASE))

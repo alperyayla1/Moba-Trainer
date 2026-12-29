@@ -65,7 +65,7 @@ for k, sg in ((1, 1), (2, -1)):
     c = p[loc].mean(1) / S; hand = (PX[sel].mean(1) > .30) & (PX[sel].std(1) < .10) & (c[:, 2] < .566) & (c[:, 1] < .005)
     for _ in range(2):                                                                            # clean edge around the wrist
         cnt = np.zeros(len(ids)); np.add.at(cnt, loc[hand].ravel(), 1); tot = np.zeros(len(ids)); np.add.at(tot, loc.ravel(), 1); hand |= (cnt[loc] / tot[loc]).mean(1) > .55
-    keep = ~hand; print("dropped hand faces", hand.sum(), "of", len(hand)); mouth = np.intersect1d(loc[keep], loc[hand]); inner = m - (p - m) * .72
+    keep = ~hand; print("dropped hand faces", hand.sum(), "of", len(hand)); mouth = np.intersect1d(loc[keep], loc[hand]); inner = m - (p - m) * (.72 + .28 * np.clip((p[:, 2:] - 1.18) / .16, 0, 1))
     MOUTH[k] = np.concatenate([p[mouth], inner[mouth]])
     # a slimmer sleeve: puffed cloth is drawn towards the line through the middle of the arm, wrinkles stay
     ax = np.array([[.176, .030, 1.60], [.184, .034, 1.44], [.196, .030, 1.30], [.186, -.040, 1.19], [.163, -.098, 1.105]]) * [sg, 1, 1]
@@ -73,7 +73,7 @@ for k, sg in ((1, 1), (2, -1)):
         best = np.full(len(q), 9.0); near = q.copy(); u_ = np.zeros(len(q))
         for i in range(4):
             h, t = ax[i], ax[i + 1]; u = np.clip(((q - h) @ (t - h)) / ((t - h) @ (t - h)), 0, 1); c_ = h + u[:, None] * (t - h); d_ = np.linalg.norm(q - c_, axis=1); k_ = d_ < best; best[k_] = d_[k_]; near[k_] = c_[k_]; u_[k_] = (i + u[k_]) / 4
-        lim = np.interp(u_, [0, .25, .5, .75, 1], [.110, .080, .072, .062, .050]); r2 = np.where(best > lim * .62, lim * .62 + (best - lim * .62) * .42, best); fade = np.clip((1.60 - q[:, 2]) / .12, 0, 1); r2 = best + (r2 - best) * fade
+        lim = np.interp(u_, [0, .25, .5, .75, 1], [.150, .150, .125, .092, .058]); r2 = np.where(best > lim * .62, lim * .62 + (best - lim * .62) * .42, best); fade = np.clip((1.60 - q[:, 2]) / .12, 0, 1); r2 = best + (r2 - best) * fade
         return near + (q - near) * (r2 / (best + 1e-9))[:, None]
     body_p = p.copy(); inner = slim(inner); p = slim(p)
     open_ = rim & (p[:, 2] < 1.515); V_.append(p); own = np.where(rim & ~open_, ids, base + np.arange(len(ids))); base += len(ids)          # below the armpit the sleeve hangs free, above it stays sewn on

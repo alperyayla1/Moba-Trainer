@@ -25,7 +25,10 @@ namespace MobaTrainer.EditorTools
             { "Bolt", 7 }, { "Wave", 8 }, { "Shift", 7 }, { "Beam", 16 }, { "RuneBlast", 8 }, { "ShockOrb", 8 },
         };
 
-        private static bool IsLoop(string clip) => clip == "Idle" || clip == "Rest" || clip == "Walk" || clip == "Barrage" || clip == "Charge";
+        /// <summary>Clips named Stand + weapon: how the hero stands with that weapon in the main hand.</summary>
+        private const string StancePrefix = "Stand";
+
+        private static bool IsLoop(string clip) => clip == "Idle" || clip.StartsWith(StancePrefix) || clip == "Walk" || clip == "Barrage" || clip == "Charge";
 
         private static ModelImporter ImportModel(string path, bool animated)
         {
@@ -142,9 +145,11 @@ namespace MobaTrainer.EditorTools
             driver.walkClipSpeed = blenderWalkSpeed * scale;
             driver.walkLength = clips["Walk"].length;
             driver.slotClips = slotClips;
+            string[] stances = System.Array.ConvertAll(ArsenalData.Names, n => StancePrefix + n);
+            if (System.Array.TrueForAll(stances, clips.ContainsKey)) driver.stances = stances;
             var list = new List<HeroAnimator.Clip>();
             foreach (AnimationClip c in clips.Values)
-                if (c.name != "Idle" && c.name != "Walk")
+                if (c.name != "Idle" && c.name != "Walk" && !c.name.StartsWith(StancePrefix))
                     list.Add(new HeroAnimator.Clip { name = c.name, length = c.length, hit = HitFrames.TryGetValue(c.name, out int f) ? f / 30f : 0f });
             driver.clips = list.ToArray();
             return new CharacterBuild { model = model, animator = null, flashRenderers = System.Array.ConvertAll(renderers, r => (Renderer)r) };
@@ -180,8 +185,8 @@ namespace MobaTrainer.EditorTools
                 AnimatorStateMachine sm = ctrl.layers[layer].stateMachine;
                 foreach (KeyValuePair<string, AnimationClip> c in clips)
                 {
-                    bool action = c.Key != "Idle" && c.Key != "Rest" && c.Key != "Walk";
-                    if (layer == 1 && (c.Key == "Walk" || c.Key == "Rest")) continue;
+                    bool stance = c.Key.StartsWith(StancePrefix), action = c.Key != "Idle" && c.Key != "Walk" && !stance;
+                    if (layer == 1 && (c.Key == "Walk" || stance)) continue;
                     AnimatorState s = sm.AddState(c.Key);
                     s.motion = c.Value;
                     if (action || c.Key == "Walk")

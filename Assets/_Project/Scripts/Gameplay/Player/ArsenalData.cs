@@ -47,8 +47,10 @@ namespace MobaTrainer.Gameplay
         public const float CinderPrimary = 1.10f, CinderSplash = 0.81f, SplashLength = 4f, SplashAngle = 40f;
         public const int SplashBolts = 4;
 
-        public const float HaloWindupScale = 10.67f / 15.333f, HaloLinger = 0.2f, HaloSpeedNear = 50f, HaloSpeedFar = 17f;
-        public const float HaloReturn = 6f, HaloReturnPerBonusAS = 7.5f, HaloStackTime = 5f;
+        // The disc has to come back before the next throw: next to the target that is almost three times the normal
+        // attack rate, at full range it is slower than normal.
+        public const float HaloWindupScale = 10.67f / 15.333f, HaloLinger = 0.08f, HaloSpeedNear = 50f, HaloSpeedFar = 17f;
+        public const float HaloReturn = 4.5f, HaloReturnPerBonusAS = 7.5f, HaloStackTime = 5f;
         public const int HaloMaxStacks = 20;
         /// <summary>Bonus damage of a Halo attack by number of extra discs held.</summary>
         public static readonly float[] HaloBonus =
