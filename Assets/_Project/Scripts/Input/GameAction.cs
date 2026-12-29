@@ -1,6 +1,6 @@
 namespace MobaTrainer.Input
 {
-    /// <summary>Every rebindable action. Order is the display order in Settings ▸ Controls.</summary>
+    /// <summary>Every rebindable action. SettingsPanel.KeyGroups sets the order in Settings > Keybinds.</summary>
     public enum GameAction
     {
         Move = 0,          // right mouse: move / attack unit

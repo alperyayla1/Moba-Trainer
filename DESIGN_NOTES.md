@@ -239,7 +239,7 @@ Feedback on v2: too much text; wants a more graphical, modern menu with a **red-
 **Audio:** click only. MusicManager is not placed in the scene.
 
 
-## 11. Design direction v4 (2026-09-30) - current
+## 11. Design direction v4 (2026-09-30) - type replaced in section 19
 Feedback: Inter looked robotic; wants a real menu (no command line), nothing useless on screen, a modern atmospheric look.
 
 **Type:**
@@ -433,7 +433,7 @@ Feedback: Inter looked robotic; wants a real menu (no command line), nothing use
 
 ## 17. The Armorer (2026-12-28): five-weapon marksman
 
-Third hero (Settings > Combat > Champion). An original character: a gunslinger with messy black hair and pure white skin, a choker, headphones around the neck, a black tank top with a grey rim and a chest strap under a slim slate jacket with a silver cross and red blocks on the sleeve, baggy cargos with netting on one thigh, striped webbing on the hips, combat boots and a narrow stepped cleaver on the back (decoration only). Few, calm colours, and never plain black. Drawn 25% larger than the other heroes (`ArmorerSize`) so the outfit reads well from the game camera; hitbox and ranges are the same. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
+Third hero (Settings > Game > Champion). An original character: a gunslinger with messy black hair and pure white skin, a choker, headphones around the neck, a black tank top closed up to the neck and a chest strap under a slim slate jacket with a silver cross and red blocks on the sleeve, baggy cargos with netting on one thigh, striped webbing on the hips, combat boots and a narrow stepped cleaver on the back (decoration only). Few, calm colours, and never plain black. Drawn 25% larger than the other heroes (`ArmorerSize`) so the outfit reads well from the game camera; hitbox and ranges are the same. Rules and timings follow a classic weapon-rotation marksman (reference patch 26.19); names, look, colours and sounds are ours.
 
 **Weapons (v51):** one family, polished moonstone blades around a slim dark core, wound grips with a small crescent hook. Longsight: needle-thin slit rifle, green tip. Leech: scythe pistol with a long and a short crescent, red edges. Anchor: ring cannon with a violet orb and two horns. Cinder: pistol opening into a wide crescent mouth, blue. Halo: throwing star with four hooked blades. Sentry: the star on three curved blades. The same colours are used for shots, marks and the HUD (`ArsenalData.Colors`); thrown discs are small stars (`MeshFactory.Chakram`).
 
@@ -489,8 +489,8 @@ All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a
 - A cancelled attack drops its clip at once. Moving after the shot cuts the follow-through, so orb-walking looks crisp.
 - An upper body layer keeps an action going while the legs run (Barrage, Charge, right after a shot).
 - Walk speed follows the real ground speed, so the planted foot stays where it is.
-- Armorer walk (v52, `stride` in `hero_lib.py`): he does not jog, he strides. Heel first, the foot rolls over the ball, one foot is always on the ground and both stay close to one line. The body is lowest just after a heel lands and highest just before the next one. The right arm carries its gun low beside the hip and hardly moves, the left one swings loosely across the body.
-- Armorer stances (v52): `Idle` is a low, side-on ready stance. After `restDelay` (2.5 s) without a move or an action he stands up into the `Rest` clip: weight on the right leg, gun hanging down, looking over the left shoulder. Heroes without a `Rest` clip stay in `Idle`.
+- Armorer walk (v53, `stride` in `hero_lib.py`): short steps on one line, the legs open to about a third of his height. The whole body takes part: the trunk leans into the walk with a rounded upper back and hunched shoulders, the head hangs forward and looks down past the collar, hips and shoulders turn against each other. The right arm keeps its gun beside the hip with the elbow out, the left hand floats in front of the belt and follows a moment late. The clip is played at the speed its feet cover (`ArmorerWalkSpeed`, printed by `build_armorer.py`), so a planted foot stays where it is.
+- Armorer stances (v53): `Idle` stands tall and side-on, weight on the right leg, chin low, gun beside the hip, left hand loose in front. After `restDelay` (2.5 s) without a move or an action he goes into `Rest`: straighter, gun hanging down, left hand raised, looking over the left shoulder. In `Stop` the lean of the walk runs out and the hands settle last. Heroes without a `Rest` clip stay in `Idle`.
 - Running (Wayfarer and Arcanist, v51, `run_cycle` in `hero_lib.py`): arms swing against the legs, hips and shoulders turn against each other, the body dips on the landing foot. Every other start begins with the other foot.
 - Weight (v51, looks only): the body swings into a new direction within about 0.1 s, banks into turns, leans into a start and back when it stops, and a `Stop` clip settles the stand. The motor still turns and moves at once, so controls and hit tests are unchanged. Values: `turnTime`, `leanAngle`, `bankAngle` in `HeroAnimator`.
 - Coat tails, straps, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
@@ -511,3 +511,16 @@ In the clips, robe chains can collide with the legs (`collide` in `Animator`) an
 **Changing a hero:** for the Armorer first run `python tripo/prepare.py tripo/Armorer_Tripo.glb <work folder>` and pass that work folder as third argument. The models are scripts in `Design Preview/Heroes` (`hero_lib.py` is the shared toolkit). `blender -b --factory-startup -P build_armorer.py -- <folder> look` renders pictures, `clips` shows every animation, `export` writes the FBX and textures for `Art/Characters/<Hero>`. If a hit frame or the printed WALKSPEED changes, update `HitFrames` in `MobaTrainerSetup.Heroes.cs` or the walk speed in the builder, then raise `SceneVersion`.
 
 The older models (primitive Arcanist, AnimeHero) only step in when an FBX is missing.
+
+
+## 19. Type and settings screen v53 (2026-12-29) - current
+**Type:** IM Fell English SC (SIL OFL) for every text, Noto Sans KR for Hangul. Only the game name on the title screen stays in Pirata One. The face is fine and looks small, so the scene builder makes three font assets from the one file: Text and Strong are drawn 18 % larger with heavier strokes, Display 8 % larger. The face only has small old-style figures, so digits are enlarged by 24 % and the assets are frozen (static); Unity would empty dynamic ones when it builds the player. This replaces Cinzel and Montserrat (section 11).
+
+**Sharpness:** in fullscreen the game always runs at the screen's own resolution (`SettingsManager.ApplyVideo`). Unity otherwise keeps the size of the last start, and a smaller picture stretched over the screen blurs all text.
+
+**Settings screen:** covers the whole screen instead of a small window.
+- Left: search box, then the categories Game, Mouse, Keybinds, Video, Audio, Language in capitals. The chosen one sits on a strip of torn red paper with its sections listed below; a click scrolls there. "ESC Back" is in the bottom left corner.
+- Right: a large red title and one long list of sections. The section under the mouse lies on a sheet of torn paper and its entry on the left lights up.
+- Rows: label left, control right next to it. All options are visible as dots with a tick, switches show a dash or a tick, sliders have a ring as knob with the value beside it.
+- Search looks through all categories, in English and the chosen language, ignoring accents. While typing, game shortcuts are off.
+- The paper, dots and knobs are white PNGs in `Art/UI/Ornate`, drawn by `Design Preview/settings_ui.py` and tinted in code. `SettingsPanel.cs` lists the settings, `SettingsPanel.Layout.cs` draws them.

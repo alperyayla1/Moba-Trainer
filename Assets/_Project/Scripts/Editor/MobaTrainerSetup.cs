@@ -53,7 +53,7 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <summary>Bump whenever the builder output changes; the editor rebuilds the scene automatically.</summary>
-        public const int SceneVersion = 52;
+        public const int SceneVersion = 53;
         public const string SceneVersionKey = "MobaTrainer.SceneVersion";
 
         [MenuItem("Tools/MOBA Trainer/Build Main Scene", priority = 0)]
@@ -365,11 +365,11 @@ namespace MobaTrainer.EditorTools
                 theme.icons[i] = AssetDatabase.LoadAssetAtPath<Sprite>(ArtDir + "/UI/Icons/" + iconNames[i] + ".png");
                 if (theme.icons[i] == null) Debug.LogWarning("[MOBA Trainer] Missing icon: " + iconNames[i]);
             }
-            theme.fontRegular = BuildFont("Montserrat-Regular");
-            theme.fontMedium = BuildFont("Montserrat-Medium");
-            theme.fontSemibold = BuildFont("Montserrat-SemiBold");
-            theme.fontHeading = BuildFont("Cinzel-SemiBold");
-            theme.fontDisplay = BuildFont("Cinzel-Bold");
+            // One typeface everywhere. It is an old, fine and small-looking face, so body text is set a little larger
+            // and its strokes a little heavier; otherwise 13-17 pt text would break up on a 1080p screen.
+            theme.fontRegular = theme.fontMedium = BuildFont("IMFellEnglishSC-Regular", "IMFellEnglishSC Text", 1.18f, 0.12f);
+            theme.fontSemibold = BuildFont("IMFellEnglishSC-Regular", "IMFellEnglishSC Strong", 1.18f, 0.22f);
+            theme.fontHeading = theme.fontDisplay = BuildFont("IMFellEnglishSC-Regular", "IMFellEnglishSC Display", 1.08f, 0.06f);
             theme.fontTitle = BuildFont("PirataOne-Regular");
             theme.bannerFill = OrnateSprite("banner_fill", 0);
             theme.bannerTrim = OrnateSprite("banner_trim", 0);
@@ -380,6 +380,13 @@ namespace MobaTrainer.EditorTools
             theme.diamondRing = OrnateSprite("diamond_ring", 0);
             theme.plaqueFill = OrnateSprite("plaque_fill", 22);
             theme.plaqueTrim = OrnateSprite("plaque_trim", 22);
+            theme.tornStrip = OrnateSprite("torn_strip", 0);
+            theme.tornPanel = OrnateSprite("torn_panel", 40);
+            theme.dotOn = OrnateSprite("dot_on", 0);
+            theme.dotOff = OrnateSprite("dot_off", 0);
+            theme.knobOff = OrnateSprite("knob_off", 0);
+            theme.knobRing = OrnateSprite("knob_ring", 0);
+            theme.lens = OrnateSprite("lens", 0);
             AddKoreanFallback(theme);
             theme.gradientLeft = AssetDatabase.LoadAssetAtPath<Sprite>(GenDir + "/GradientLeft.png");
             EditorUtility.SetDirty(theme);
@@ -441,10 +448,46 @@ namespace MobaTrainer.EditorTools
             return sprite;
         }
 
-        /// <summary>Creates (once) a dynamic SDF font asset from Art/Fonts/&lt;file&gt;.ttf.</summary>
-        private static TMP_FontAsset BuildFont(string file)
+        /// <summary>
+        /// A font asset of its own (<paramref name="variant"/>) for one use of a typeface: size factor and stroke weight.
+        /// It holds every Latin letter the game needs and is then frozen (static), because Unity empties dynamic font assets
+        /// when it builds the player and the digit size below would be lost. The typeface only has old-style figures, which
+        /// are as small as lower-case letters; charges, timers and key numbers need more than that.
+        /// </summary>
+        private static TMP_FontAsset BuildFont(string file, string variant, float scale, float weight)
         {
-            string assetPath = ArtDir + "/Fonts/" + file + " SDF.asset";
+            TMP_FontAsset fa = BuildFont(file, variant);
+            if (fa == null || fa == TMP_Settings.defaultFontAsset) return fa;
+            UnityEngine.TextCore.FaceInfo face = fa.faceInfo;
+            if (!Mathf.Approximately(face.scale, scale))
+            {
+                face.scale = scale;
+                fa.faceInfo = face;
+                EditorUtility.SetDirty(fa);
+            }
+            if (fa.atlasPopulationMode != AtlasPopulationMode.Static)
+            {
+                var letters = new System.Text.StringBuilder("ĞğİıŞşŒœ‘’“”•–—‹›…·×");
+                for (char c = '\u00A1'; c <= '\u00FF'; c++) letters.Append(c);
+                fa.TryAddCharacters(letters.ToString(), out _);
+                foreach (TMP_Character c in fa.characterTable) if (c.unicode >= '0' && c.unicode <= '9') c.scale = 1.24f;
+                fa.atlasPopulationMode = AtlasPopulationMode.Static;
+                EditorUtility.SetDirty(fa);
+            }
+            if (fa.material != null && !Mathf.Approximately(fa.material.GetFloat(ShaderUtilities.ID_FaceDilate), weight))
+            {
+                fa.material.SetFloat(ShaderUtilities.ID_FaceDilate, weight);
+                EditorUtility.SetDirty(fa.material);
+            }
+            return fa;
+        }
+
+        /// <summary>Creates (once) a dynamic SDF font asset from Art/Fonts/&lt;file&gt;.ttf.</summary>
+        private static TMP_FontAsset BuildFont(string file, string variant = null)
+        {
+            if (variant == null) variant = file;
+            int atlas = variant == file ? 1024 : 2048;   // a frozen asset keeps all its letters on one page
+            string assetPath = ArtDir + "/Fonts/" + variant + " SDF.asset";
             var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(assetPath);
             if (existing != null) return existing;
 
@@ -455,18 +498,18 @@ namespace MobaTrainer.EditorTools
                 return TMP_Settings.defaultFontAsset;
             }
 
-            TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(source, 90, 9, GlyphRenderMode.SDFAA, 1024, 1024, AtlasPopulationMode.Dynamic, true);
+            TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(source, 90, 9, GlyphRenderMode.SDFAA, atlas, atlas, AtlasPopulationMode.Dynamic, true);
             if (fa == null)
             {
                 Debug.LogError("[MOBA Trainer] Could not create font asset for " + file);
                 return TMP_Settings.defaultFontAsset;
             }
 
-            fa.name = file + " SDF";
+            fa.name = variant + " SDF";
             AssetDatabase.CreateAsset(fa, assetPath);
-            fa.atlasTexture.name = file + " Atlas";
+            fa.atlasTexture.name = variant + " Atlas";
             AssetDatabase.AddObjectToAsset(fa.atlasTexture, fa);
-            fa.material.name = file + " Material";
+            fa.material.name = variant + " Material";
             AssetDatabase.AddObjectToAsset(fa.material, fa);
             fa.TryAddCharacters(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×‹›–…", out _);
             EditorUtility.SetDirty(fa);

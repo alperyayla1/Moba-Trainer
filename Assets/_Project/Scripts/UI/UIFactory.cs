@@ -1,8 +1,6 @@
-using System;
 using MobaTrainer.Core;
 using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
 using UnityEngine.UI;
 
 namespace MobaTrainer.UI
@@ -287,15 +285,15 @@ namespace MobaTrainer.UI
             Stretch(hit.rectTransform);
 
             Image track = Rounded(theme, root, "Track", Palette.BorderStrong, 2f);
-            Stretch(track.rectTransform, 0f, 0f, 12f, 12f);
+            Stretch(track.rectTransform, 0f, 0f, 12.5f, 12.5f);
 
-            RectTransform fillArea = Stretch(Rect("Fill Area", root), 0f, 0f, 12f, 12f);
+            RectTransform fillArea = Stretch(Rect("Fill Area", root), 0f, 0f, 12.5f, 12.5f);
             Image fill = Rounded(theme, fillArea, "Fill", Palette.Accent, 2f);
             fill.rectTransform.sizeDelta = Vector2.zero;
 
             RectTransform handleArea = Stretch(Rect("Handle Slide Area", root), 9f, 9f, 0f, 0f);
-            Image handle = Image(handleArea, "Handle", Palette.Text, theme != null ? theme.circle : null, true);
-            handle.rectTransform.sizeDelta = new Vector2(18f, 0f);
+            Image handle = Image(handleArea, "Handle", Palette.Accent, theme != null ? theme.knobRing : null, true);
+            handle.rectTransform.sizeDelta = new Vector2(22f, 0f);
             handle.preserveAspect = true;
 
             slider.fillRect = fill.rectTransform;
@@ -321,20 +319,22 @@ namespace MobaTrainer.UI
         public static UISwitch Switch(UITheme theme, Transform parent, string name, bool on)
         {
             RectTransform root = Rect(name, parent);
-            root.sizeDelta = new Vector2(44f, 24f);
+            root.sizeDelta = new Vector2(48f, 24f);
             Image track = Rounded(theme, root, "Track", Palette.BorderStrong, 12f, true);
             Stretch(track.rectTransform);
             var btn = root.gameObject.AddComponent<Button>();
             btn.targetGraphic = track;
             btn.transition = Selectable.Transition.None;
             btn.navigation = new Navigation { mode = Navigation.Mode.None };
-            Image knob = Image(root, "Knob", Color.white, theme != null ? theme.circle : null);
-            Place(knob.rectTransform, Center, Center, Vector2.zero, new Vector2(18f, 18f));
+            Image knob = Image(root, "Knob", Color.white, theme != null ? theme.knobOff : null);
+            Place(knob.rectTransform, Center, Center, Vector2.zero, new Vector2(22f, 22f));
             root.gameObject.AddComponent<UIButtonSounds>();
             var sw = root.gameObject.AddComponent<UISwitch>();
             sw.track = track;
-            sw.knob = knob.rectTransform;
-            sw.travel = 20f;
+            sw.knob = knob;
+            sw.knobOn = theme != null ? theme.dotOn : null;
+            sw.knobOff = theme != null ? theme.knobOff : null;
+            sw.travel = 24f;
             sw.Set(on, true);
             return sw;
         }
@@ -372,7 +372,7 @@ namespace MobaTrainer.UI
             if (theme != null && theme.fontMedium != null) field.fontAsset = theme.fontMedium;
             field.pointSize = fontSize;
             field.lineType = TMP_InputField.LineType.SingleLine;
-            field.characterLimit = 16;
+            field.characterLimit = 24;
             field.customCaretColor = true;
             field.caretColor = Palette.Accent;
             field.caretWidth = 2;
@@ -384,39 +384,6 @@ namespace MobaTrainer.UI
             return field;
         }
 
-        // ------------------------------------------------------------------ settings rows
-
-        public const float RowHeight = 56f;
-
-        /// <summary>Label left, control area right, hairline divider below. Returns the control area.</summary>
-        public static RectTransform Row(UITheme theme, Transform parent, string label, out TextMeshProUGUI labelText, float controlWidth = 360f)
-        {
-            RectTransform row = Rect("Row_" + label, parent);
-            Layout(row, RowHeight);
-
-            labelText = Text(theme, row, "Label", label, theme != null ? theme.sizeBody : 17f, Palette.Text, TextAlignmentOptions.Left);
-            labelText.rectTransform.anchorMin = new Vector2(0f, 0f);
-            labelText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            labelText.rectTransform.offsetMin = new Vector2(0f, 0f);
-            labelText.rectTransform.offsetMax = new Vector2(-controlWidth - 24f, 0f);
-            FitText(labelText, 12f);   // long labels shrink instead of running under the control
-
-            Image divider = Image(row, "Divider", Palette.Border.WithAlpha(0.7f), theme != null ? theme.white : null);
-            divider.rectTransform.anchorMin = new Vector2(0f, 0f);
-            divider.rectTransform.anchorMax = new Vector2(1f, 0f);
-            divider.rectTransform.pivot = new Vector2(0.5f, 0f);
-            divider.rectTransform.sizeDelta = new Vector2(0f, 1f);
-            divider.rectTransform.anchoredPosition = Vector2.zero;
-
-            RectTransform content = Rect("Control", row);
-            content.anchorMin = new Vector2(1f, 0f);
-            content.anchorMax = new Vector2(1f, 1f);
-            content.pivot = new Vector2(1f, 0.5f);
-            content.sizeDelta = new Vector2(controlWidth, -16f);
-            content.anchoredPosition = Vector2.zero;
-            return content;
-        }
-
         /// <summary>Shrinks the text down to <paramref name="minSize"/> to fit its rect, then ellipsises.</summary>
         public static void FitText(TextMeshProUGUI t, float minSize)
         {
@@ -424,83 +391,6 @@ namespace MobaTrainer.UI
             t.fontSizeMax = t.fontSize;
             t.fontSizeMin = Mathf.Min(minSize, t.fontSize);
             t.overflowMode = TextOverflowModes.Ellipsis;
-        }
-
-        public static TextMeshProUGUI Header(UITheme theme, Transform parent, string text)
-        {
-            TextMeshProUGUI t = Text(theme, parent, "Header_" + text, text.ToUpperInvariant(), theme != null ? theme.sizeCaption : 13f,
-                Palette.TextFaint, TextAlignmentOptions.BottomLeft, TextWeight.Semibold);
-            t.characterSpacing = 8f;
-            t.margin = new Vector4(0f, 0f, 0f, 8f);
-            Layout(t, 48f);
-            return t;
-        }
-
-        public static Slider SliderRow(UITheme theme, Transform parent, string label, float min, float max, float value,
-            Func<float, string> format, UnityAction<float> onChanged)
-        {
-            RectTransform content = Row(theme, parent, label, out _);
-            TextMeshProUGUI valueText = Text(theme, content, "Value", format(value), theme != null ? theme.sizeSmall : 15f, Palette.TextMuted, TextAlignmentOptions.Right);
-            valueText.rectTransform.anchorMin = new Vector2(1f, 0f);
-            valueText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            valueText.rectTransform.pivot = new Vector2(1f, 0.5f);
-            valueText.rectTransform.sizeDelta = new Vector2(64f, 0f);
-            valueText.rectTransform.anchoredPosition = Vector2.zero;
-
-            Slider s = Slider(theme, content, "Slider", min, max, value);
-            RectTransform srt = (RectTransform)s.transform;
-            srt.anchorMin = new Vector2(0f, 0f);
-            srt.anchorMax = new Vector2(1f, 1f);
-            srt.offsetMin = Vector2.zero;
-            srt.offsetMax = new Vector2(-80f, 0f);
-            s.onValueChanged.AddListener(v =>
-            {
-                valueText.text = format(v);
-                onChanged?.Invoke(v);
-            });
-            return s;
-        }
-
-        public static UISwitch SwitchRow(UITheme theme, Transform parent, string label, bool on, Action<bool> onChanged)
-        {
-            RectTransform content = Row(theme, parent, label, out _);
-            UISwitch sw = Switch(theme, content, "Switch", on);
-            Place((RectTransform)sw.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(44f, 24f));
-            sw.Changed += v => onChanged?.Invoke(v);
-            return sw;
-        }
-
-        /// <summary>"‹  value  ›" selector. Returns a setter to refresh the displayed value.</summary>
-        public static Action<int> CycleRow(UITheme theme, Transform parent, string label, string[] options, int index, Action<int> onChanged)
-        {
-            RectTransform content = Row(theme, parent, label, out _);
-            int current = Mathf.Clamp(index, 0, options.Length - 1);
-
-            Image box = Rounded(theme, content, "Box", Palette.Surface, theme != null ? theme.radiusButton : 10f);
-            Stretch(box.rectTransform);
-            Outline(theme, box.transform, Palette.Border, theme != null ? theme.radiusButton : 10f);
-
-            TextMeshProUGUI valueText = Text(theme, box.transform, "Value", options[current], theme != null ? theme.sizeSmall : 15f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Medium);
-            Stretch(valueText.rectTransform, 44f, 44f, 0f, 0f);
-
-            Button prev = Button(theme, box.transform, "Prev", "‹", ButtonStyle.Ghost, new Vector2(40f, 0f), 22f);
-            RectTransform prt = (RectTransform)prev.transform;
-            prt.anchorMin = new Vector2(0f, 0f); prt.anchorMax = new Vector2(0f, 1f); prt.pivot = new Vector2(0f, 0.5f);
-            prt.sizeDelta = new Vector2(40f, -6f); prt.anchoredPosition = new Vector2(3f, 0f);
-            Button next = Button(theme, box.transform, "Next", "›", ButtonStyle.Ghost, new Vector2(40f, 0f), 22f);
-            RectTransform nrt = (RectTransform)next.transform;
-            nrt.anchorMin = new Vector2(1f, 0f); nrt.anchorMax = new Vector2(1f, 1f); nrt.pivot = new Vector2(1f, 0.5f);
-            nrt.sizeDelta = new Vector2(40f, -6f); nrt.anchoredPosition = new Vector2(-3f, 0f);
-
-            void Set(int i)
-            {
-                current = (i % options.Length + options.Length) % options.Length;
-                valueText.text = options[current];
-            }
-
-            prev.onClick.AddListener(() => { Set(current - 1); onChanged?.Invoke(current); });
-            next.onClick.AddListener(() => { Set(current + 1); onChanged?.Invoke(current); });
-            return Set;
         }
     }
 }

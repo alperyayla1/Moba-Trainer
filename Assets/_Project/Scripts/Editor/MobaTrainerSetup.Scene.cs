@@ -485,7 +485,7 @@ namespace MobaTrainer.EditorTools
             var roster = go.AddComponent<HeroRoster>();
             roster.heroes = new[]
             {
-                // Order matches Settings > Combat > Champion (SettingsPanel.HeroLabels).
+                // Order matches Settings > Game > Champion (SettingsPanel.HeroLabels).
                 new HeroRoster.Hero { displayName = "Wayfarer", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
                 new HeroRoster.Hero { displayName = "Wayfarer (blue)", model = heroBlue.model.gameObject, flashRenderers = heroBlue.flashRenderers, q = a.q, w = a.w, e = a.e },
                 // Arcanist base stats from the reference mage, converted with the Wayfarer's own ratios
@@ -751,7 +751,7 @@ namespace MobaTrainer.EditorTools
                 Image ic = UIFactory.Icon(theme, rt, "Icon", icon.Value, 14f, iconColor);
                 UIFactory.Layout(ic, 14f, 14f);
             }
-            TextMeshProUGUI txt = UIFactory.Text(theme, rt, "Value", "0", theme.sizeCaption, Palette.Text, TextAlignmentOptions.Center, TextWeight.Semibold);
+            TextMeshProUGUI txt = UIFactory.Text(theme, rt, "Value", "0", theme.sizeCaption + 2f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Semibold);
             UIFactory.Layout(txt, 30f, icon.HasValue ? 26f : 50f);
             return txt;
         }
@@ -838,22 +838,6 @@ namespace MobaTrainer.EditorTools
             return stats;
         }
 
-        /// <summary>Centered modal card over a dark overlay.</summary>
-        private static RectTransform Modal(UITheme theme, Transform panel, Vector2 size)
-        {
-            UIFactory.Stretch(UIFactory.Image(panel, "Overlay", Palette.Overlay, theme.white, true).rectTransform);
-            Image window = UIFactory.Rounded(theme, panel, "Window", Palette.BgElevated, theme.radiusPanel, true);
-            UIFactory.Place(window.rectTransform, Center, Center, Vector2.zero, size);
-            UIFactory.Outline(theme, window.transform, Palette.Border, theme.radiusPanel);
-            Image accent = UIFactory.Image(window.transform, "AccentLine", Palette.Accent, theme.white);
-            accent.rectTransform.anchorMin = new Vector2(0.5f, 1f);
-            accent.rectTransform.anchorMax = new Vector2(0.5f, 1f);
-            accent.rectTransform.pivot = new Vector2(0.5f, 1f);
-            accent.rectTransform.sizeDelta = new Vector2(48f, 2f);
-            accent.rectTransform.anchoredPosition = Vector2.zero;
-            return window.rectTransform;
-        }
-
         private static PausePanel BuildPause(UITheme theme, Transform canvas)
         {
             var pause = NewPanel<PausePanel>(canvas, "Pause", theme);
@@ -886,65 +870,74 @@ namespace MobaTrainer.EditorTools
             return pause;
         }
 
+        /// <summary>Full-screen settings. Only the frame is built here; SettingsPanel fills in the categories, sections and rows at runtime.</summary>
         private static SettingsPanel BuildSettings(UITheme theme, Transform canvas)
         {
+            const float left = 92f, column = 300f;
             var settings = NewPanel<SettingsPanel>(canvas, "Settings", theme);
             settings.theme = theme;
-            RectTransform w = Modal(theme, settings.transform, new Vector2(880f, 680f));
+            Transform t = settings.transform;
 
-            Image header = UIFactory.Image(w, "Header", new Color(0f, 0f, 0f, 0f), theme.white, true);
-            header.rectTransform.anchorMin = new Vector2(0f, 1f);
-            header.rectTransform.anchorMax = new Vector2(1f, 1f);
-            header.rectTransform.pivot = new Vector2(0.5f, 1f);
-            header.rectTransform.sizeDelta = new Vector2(0f, 84f);
-            header.rectTransform.anchoredPosition = Vector2.zero;
-            var drag = header.gameObject.AddComponent<DraggablePanel>();
-            drag.targetPanel = w;
-            settings.dragHandle = drag;
+            // Night-black backdrop with a breath of red and two faint rings. Opaque: the menu it opens over would shine through.
+            UIFactory.Stretch(UIFactory.Image(t, "Backdrop", Palette.Bg, theme.white, true).rectTransform);
+            Decor(t, "GlowTop", theme.glow, Palette.Accent.WithAlpha(0.07f), UIFactory.TopLeft, new Vector2(120f, 60f), 1500f);
+            Decor(t, "GlowBottom", theme.glow, Palette.Accent.WithAlpha(0.05f), UIFactory.BottomRight, new Vector2(-140f, -40f), 1700f);
+            Decor(t, "RingLarge", theme.ringThin, Palette.Text.WithAlpha(0.010f), UIFactory.BottomRight, new Vector2(-180f, 240f), 1180f);
+            Decor(t, "RingDashed", theme.ringDashed, Palette.Text.WithAlpha(0.012f), UIFactory.BottomRight, new Vector2(-180f, 240f), 960f);
 
-            // Icon tabs (left) + active tab name (right of tabs) + close (far right).
-            RectTransform tabs = UIFactory.Rect("Tabs", header.transform);
-            UIFactory.Place(tabs, UIFactory.TopLeft, UIFactory.TopLeft, new Vector2(24f, -18f), new Vector2(220f, 48f));
-            UIFactory.HorizontalGroup(tabs, 4f, TextAnchor.MiddleLeft);
-            settings.tabBar = tabs;
+            Image emblem = UIFactory.Icon(theme, t, "Emblem", UIIcon.Gear, 34f, Palette.Accent);
+            UIFactory.Place(emblem.rectTransform, UIFactory.TopLeft, UIFactory.TopLeft, new Vector2(left, -66f), new Vector2(34f, 34f));
+            TextMeshProUGUI name = UIFactory.Text(theme, t, "Name", "Settings", 24f, Palette.TextMuted, TextAlignmentOptions.Left, TextWeight.Heading);
+            UIFactory.Place(name.rectTransform, UIFactory.TopLeft, UIFactory.TopLeft, new Vector2(left + 48f, -64f), new Vector2(column - 48f, 38f));
 
-            TextMeshProUGUI title = UIFactory.Text(theme, header.transform, "TabTitle", "Audio", theme.sizeHeading, Palette.Text, TextAlignmentOptions.Right, TextWeight.Heading);
-            UIFactory.Place(title.rectTransform, UIFactory.TopRight, UIFactory.TopRight, new Vector2(-84f, -26f), new Vector2(400f, 32f));
-            settings.tabTitle = title;
+            settings.search = UIFactory.InputField(theme, t, "Search", "Search", 18f, new Vector2(column, 42f));
+            UIFactory.Place((RectTransform)settings.search.transform, UIFactory.TopLeft, UIFactory.TopLeft, new Vector2(left, -124f), new Vector2(column, 42f));
+            UIFactory.Stretch(settings.search.textViewport, 18f, 46f, 2f, 2f);
+            settings.search.placeholder.color = Palette.TextMuted.WithAlpha(0.6f);
+            Image lens = UIFactory.Image(settings.search.transform, "Lens", Palette.TextMuted, theme.lens);
+            UIFactory.Place(lens.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(18f, 18f));
 
-            Button close = UIFactory.IconButton(theme, header.transform, "Close", UIIcon.Close, 40f, 16f, Palette.TextMuted, Palette.Text);
-            UIFactory.Place((RectTransform)close.transform, UIFactory.TopRight, UIFactory.TopRight, new Vector2(-24f, -22f), new Vector2(40f, 40f));
-            settings.closeButton = close;
+            RectTransform nav = UIFactory.Rect("Navigation", t);
+            UIFactory.Place(nav, UIFactory.TopLeft, UIFactory.TopLeft, new Vector2(left, -194f), new Vector2(column, 700f));
+            UIFactory.VerticalGroup(nav, 0f);
+            settings.navigation = nav;
 
-            Image rule = UIFactory.Image(w, "TabRule", Palette.Border, theme.white);
-            rule.rectTransform.anchorMin = new Vector2(0f, 1f);
-            rule.rectTransform.anchorMax = new Vector2(1f, 1f);
-            rule.rectTransform.pivot = new Vector2(0.5f, 1f);
-            rule.rectTransform.sizeDelta = new Vector2(-48f, 1f);
-            rule.rectTransform.anchoredPosition = new Vector2(0f, -84f);
+            settings.closeButton = BackButton(theme, t, new Vector2(left, 52f));
 
-            Image indicator = UIFactory.Rounded(theme, w, "TabIndicator", Palette.Accent, 1f);
-            UIFactory.Place(indicator.rectTransform, UIFactory.TopCenter, Center, new Vector2(-392f, -83f), new Vector2(24f, 2f));
-            settings.tabIndicator = indicator.rectTransform;
+            settings.title = UIFactory.Text(theme, t, "Title", "Game", 54f, Palette.Accent, TextAlignmentOptions.Left, TextWeight.Display);
+            UIFactory.Place(settings.title.rectTransform, UIFactory.TopLeft, UIFactory.TopLeft, new Vector2(484f, -56f), new Vector2(1100f, 72f));
 
-            RectTransform scrollRoot = UIFactory.Rect("Scroll", w);
-            UIFactory.Stretch(scrollRoot, 32f, 32f, 100f, 24f);
+            RectTransform scrollRoot = UIFactory.Rect("Scroll", t);
+            UIFactory.Stretch(scrollRoot, 456f, 108f, 140f, 44f);
             var scroll = scrollRoot.gameObject.AddComponent<ScrollRect>();
-            RectTransform viewport = UIFactory.Stretch(UIFactory.Rect("Viewport", scrollRoot));
-            viewport.gameObject.AddComponent<RectMask2D>();
-            Image vpHit = viewport.gameObject.AddComponent<Image>();
-            vpHit.color = new Color(0f, 0f, 0f, 0f);
-            vpHit.raycastTarget = true;
+            RectTransform viewport = UIFactory.Stretch(UIFactory.Rect("Viewport", scrollRoot), 0f, 24f, 0f, 0f);
+            viewport.gameObject.AddComponent<RectMask2D>().softness = new Vector2Int(0, 26);   // rows fade out at the top and bottom edge
+            Image hit = viewport.gameObject.AddComponent<Image>();
+            hit.color = Color.clear;
+            hit.raycastTarget = true;
 
             RectTransform content = UIFactory.Rect("Content", viewport);
-            content.anchorMin = new Vector2(0f, 1f);
-            content.anchorMax = new Vector2(1f, 1f);
-            content.pivot = new Vector2(0.5f, 1f);
+            content.anchorMin = UIFactory.TopLeft;
+            content.anchorMax = UIFactory.TopRight;
+            content.pivot = UIFactory.TopCenter;
             content.anchoredPosition = Vector2.zero;
             content.sizeDelta = Vector2.zero;
-            UIFactory.VerticalGroup(content, 0f, new RectOffset(0, 8, 0, 16));
-            var cfit = content.gameObject.AddComponent<ContentSizeFitter>();
-            cfit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            UIFactory.VerticalGroup(content, 6f, new RectOffset(0, 0, 14, 40));
+            content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            Image rail = UIFactory.Rounded(theme, scrollRoot, "Scrollbar", Palette.Border, 2f, true);
+            rail.rectTransform.anchorMin = UIFactory.BottomRight;
+            rail.rectTransform.anchorMax = UIFactory.TopRight;
+            rail.rectTransform.pivot = new Vector2(1f, 0.5f);
+            rail.rectTransform.sizeDelta = new Vector2(5f, -52f);
+            rail.rectTransform.anchoredPosition = Vector2.zero;
+            Image grip = UIFactory.Rounded(theme, UIFactory.Stretch(UIFactory.Rect("Area", rail.transform)), "Grip", Palette.TextFaint, 2f, true);
+            UIFactory.Stretch(grip.rectTransform);
+            var bar = rail.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = grip.rectTransform;
+            bar.targetGraphic = grip;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.navigation = new Navigation { mode = Navigation.Mode.None };
 
             scroll.content = content;
             scroll.viewport = viewport;
@@ -952,9 +945,32 @@ namespace MobaTrainer.EditorTools
             scroll.vertical = true;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 40f;
+            scroll.verticalScrollbar = bar;
+            scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             settings.content = content;
             settings.scrollRect = scroll;
             return settings;
+        }
+
+        /// <summary>"ESC  Back" in the bottom left corner.</summary>
+        private static Button BackButton(UITheme theme, Transform parent, Vector2 pos)
+        {
+            Image hit = UIFactory.Image(parent, "Back", Color.clear, null, true);
+            UIFactory.Place(hit.rectTransform, UIFactory.BottomLeft, UIFactory.BottomLeft, pos, new Vector2(200f, 40f));
+            var b = hit.gameObject.AddComponent<Button>();
+            b.targetGraphic = hit;
+            b.transition = Selectable.Transition.None;
+            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            hit.gameObject.AddComponent<UIButtonSounds>();
+
+            Image cap = UIFactory.Rounded(theme, hit.transform, "Key", Palette.Surface, 6f);
+            UIFactory.Place(cap.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(52f, 30f));
+            UIFactory.Outline(theme, cap.transform, Palette.BorderStrong, 6f);
+            UIFactory.Stretch(UIFactory.Text(theme, cap.transform, "Text", "ESC", 15f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Medium).rectTransform);
+            TextMeshProUGUI label = UIFactory.Text(theme, hit.transform, "Label", "Back", 22f, Palette.TextMuted, TextAlignmentOptions.Left, TextWeight.Heading);
+            UIFactory.Stretch(label.rectTransform, 66f, 0f, 0f, 0f);
+            hit.gameObject.AddComponent<UIHoverTint>().Add(label, Palette.TextMuted, Palette.Text, Palette.Text);
+            return b;
         }
     }
 }

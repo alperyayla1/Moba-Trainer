@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using MobaTrainer.Core;
 using MobaTrainer.Input;
+using MobaTrainer.Localization;
 using MobaTrainer.Persistence;
 using TMPro;
 using UnityEngine;
@@ -9,45 +11,58 @@ using UnityEngine.UI;
 namespace MobaTrainer.UI
 {
     /// <summary>
-    /// Settings modal: text tabs with a sliding underline, rows generated at runtime.
-    /// Every change applies live and is saved to settings.json when the window closes.
+    /// Full-screen settings: categories on the left (the chosen one on a strip of torn paper, its sections listed
+    /// below it), one long list of sections on the right. The section under the mouse lies on a sheet of paper.
+    /// This part holds the settings themselves; SettingsPanel.Layout.cs draws them.
+    /// Every change applies live and is saved to settings.json when the screen closes.
     /// </summary>
-    public class SettingsPanel : UIPanel
+    public partial class SettingsPanel : UIPanel
     {
-        private enum Tab { Audio, Video, Controls, Keybinds }
+        private enum Category { Game, Mouse, Keybinds, Video, Audio, Language }
 
         [Header("Theme")]
         public UITheme theme;
 
         [Header("References")]
         public Button closeButton;
-        public RectTransform tabBar;
-        public RectTransform tabIndicator;
-        public TextMeshProUGUI tabTitle;
+        public TMP_InputField search;
+        public RectTransform navigation;
+        public TextMeshProUGUI title;
         public RectTransform content;
         public ScrollRect scrollRect;
-        public DraggablePanel dragHandle;
 
-        private readonly List<Button> tabButtons = new List<Button>();
-        private readonly Dictionary<GameAction, TextMeshProUGUI> bindingLabels = new Dictionary<GameAction, TextMeshProUGUI>();
-        private Tab currentTab = Tab.Audio;
-        private bool tabsBuilt;
-
-        public event System.Action Closed;
+        public event Action Closed;
 
         private static readonly int[] FpsValues = { 60, 120, 144, 165, 240, 360, 0 };
         private static readonly string[] FpsLabels = { "60", "120", "144", "165", "240", "360", "Unlimited" };
         private static readonly string[] WindowLabels = { "Borderless", "Fullscreen", "Windowed" };
         private static readonly string[] CastModeLabels = { "Normal", "Quick", "Quick + Indicator" };
         private static readonly string[] BlinkKeyLabels = { "D", "F" };
-        private static readonly string[] HeroLabels = { "Wayfarer", "Wayfarer - blue coat", "Arcanist (mage)", "Armorer (five weapons)" };
-        private static readonly string[] CursorLabels = { "Gauntlet", "Arrow" };
-        private static readonly string[] CursorModeLabels = { "System", "Raw" };
+        private static readonly string[] HeroLabels = { "Wayfarer", "Wayfarer (blue)", "Arcanist (mage)", "Armorer (5 weapons)" };
         private static readonly string[] LockLabels = { "Free", "Locked" };
+        private static readonly GameAction[] CastKeys = { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.Blink };
+
+        /// <summary>Every rebindable action of the current kit, grouped (Ability 4 and the shield are not part of it).</summary>
+        private static readonly (string title, GameAction[] actions)[] KeyGroups =
+        {
+            ("Movement", new[] { GameAction.Move, GameAction.Select, GameAction.AttackMove, GameAction.Stop, GameAction.Hold }),
+            ("Abilities", new[] { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.Blink }),
+            ("Items", new[] { GameAction.Item1, GameAction.Item2, GameAction.Item3, GameAction.Item4, GameAction.Item5 }),
+            ("Camera", new[] { GameAction.CameraLock, GameAction.CameraCenter }),
+            ("General", new[] { GameAction.Restart, GameAction.Pause }),
+        };
+
+        private static SettingsManager S => SettingsManager.Instance;
+        private static SettingsData D => SettingsManager.Current;
+
+        private readonly Dictionary<GameAction, TextMeshProUGUI> bindingLabels = new Dictionary<GameAction, TextMeshProUGUI>();
+        private Action<int> paintBlinkKey;
+        private bool languageDirty;
 
         private void Awake()
         {
             if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (search != null) search.onValueChanged.AddListener(OnSearch);
         }
 
         private void OnEnable()
@@ -62,13 +77,14 @@ namespace MobaTrainer.UI
 
         protected override void OnShown()
         {
-            if (!tabsBuilt) BuildTabs();
-            if (dragHandle != null) dragHandle.ResetPosition();
-            ShowTab(currentTab);
+            query = string.Empty;
+            if (search != null) search.SetTextWithoutNotify(string.Empty);
+            Rebuild();
         }
 
         protected override void OnHidden()
         {
+            if (search != null && search.isFocused) search.DeactivateInputField();
             if (InputManager.Instance != null && InputManager.Instance.IsRebinding) InputManager.Instance.CancelRebind();
             if (SettingsManager.Instance != null) SettingsManager.Instance.SaveIfDirty();
         }
@@ -80,208 +96,152 @@ namespace MobaTrainer.UI
             Closed?.Invoke();
         }
 
-        // ------------------------------------------------------------------ tabs
+        // ------------------------------------------------------------------ the settings
 
-        private static readonly string[] TabNames = { "Audio", "Video", "Controls", "Keybinds" };
-        private static readonly UIIcon[] TabIcons = { UIIcon.Speaker, UIIcon.Monitor, UIIcon.Mouse, UIIcon.Keyboard };
-        private readonly List<Image> tabIcons = new List<Image>();
-
-        private void BuildTabs()
+        private void BuildCategory(Category category)
         {
-            tabsBuilt = true;
-            for (int i = 0; i < TabNames.Length; i++)
+            building = category;
+            switch (category)
             {
-                int index = i;
-                Button b = UIFactory.IconButton(theme, tabBar, "Tab_" + TabNames[i], TabIcons[i], 48f, 24f, Palette.TextMuted, Palette.Text);
-                UIFactory.Layout(b, 48f, 48f);
-                b.onClick.AddListener(() => ShowTab((Tab)index));
-                tabButtons.Add(b);
-                tabIcons.Add(b.transform.Find("Icon").GetComponent<Image>());
+                case Category.Game: BuildGame(); break;
+                case Category.Mouse: BuildMouse(); break;
+                case Category.Keybinds: BuildKeybinds(); break;
+                case Category.Video: BuildVideo(); break;
+                case Category.Audio: BuildAudio(); break;
+                case Category.Language: BuildLanguage(); break;
             }
         }
 
-        private void ShowTab(Tab tab)
+        private void BuildGame()
         {
-            currentTab = tab;
-            for (int i = 0; i < tabButtons.Count; i++)
+            InputManager input = InputManager.Instance;
+
+            Section("Champion");
+            Choice("Champion", HeroLabels, Mathf.Clamp(D.hero, 0, HeroLabels.Length - 1), i => S.Modify(d => d.hero = i));
+
+            Section("Combat");
+            if (input != null)
             {
-                bool selected = i == (int)tab;
-                var tint = tabButtons[i].GetComponent<UIHoverTint>();
-                foreach (UIHoverTint.Target t in tint.targets)
-                {
-                    if (t.graphic != tabIcons[i]) continue;
-                    t.normal = selected ? Palette.Accent : Palette.TextMuted;
-                    t.hover = selected ? Palette.AccentHover : Palette.Text;
-                    t.pressed = t.hover;
-                    tabIcons[i].color = t.normal;
-                }
+                paintBlinkKey = Choice("Blink key", BlinkKeyLabels, BlinkKeyIndex(),
+                    i => InputManager.Instance.ApplyBinding(GameAction.Blink, i == 1 ? "<Keyboard>/f" : "<Keyboard>/d"));
             }
-            if (tabTitle != null) tabTitle.text = TabNames[(int)tab];
+            Toggle("Auto attack", D.autoAttackWhenIdle, on => S.Modify(d => d.autoAttackWhenIdle = on));
+            Toggle("Attack move on cursor", D.attackMoveOnCursor, on => S.Modify(d => d.attackMoveOnCursor = on));
+            Toggle("Attack move without click (key only)", D.attackMoveOnKeyPress, on => S.Modify(d => d.attackMoveOnKeyPress = on));
+            Toggle("Show attack range", D.showRangeOnAttackMove, on => S.Modify(d => d.showRangeOnAttackMove = on));
 
-            for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
-            bindingLabels.Clear();
-
-            switch (tab)
+            Section("Cast mode");
+            foreach (GameAction ga in CastKeys)
             {
-                case Tab.Audio: BuildAudio(); break;
-                case Tab.Video: BuildVideo(); break;
-                case Tab.Controls: BuildControls(); break;
-                case Tab.Keybinds: BuildKeybinds(); break;
+                int slot = GameActionInfo.CastSlot(ga);
+                string key = input != null ? input.BindingShort(ga) : ga.ToString();
+                Choice($"{Loc.T(GameActionInfo.DisplayName(ga))}  <color=#6E6E78>{key}</color>", CastModeLabels, (int)D.GetCastMode(slot),
+                    i => S.Modify(d => d.castModes[slot] = (CastMode)i));
             }
+            Toggle("Cast the pressed spell upon pressing another spell", D.queueAbilities, on => S.Modify(d => d.queueAbilities = on));
 
-            if (scrollRect != null) scrollRect.verticalNormalizedPosition = 1f;
+            Section("Camera");
+            Choice("Camera on start", LockLabels, D.cameraLockedByDefault ? 1 : 0, i => S.Modify(d => d.cameraLockedByDefault = i == 1));
+            Range("Camera move speed (mouse)", 5f, 60f, D.edgePanSpeed, v => v.ToString("0"), v => S.Modify(d => d.edgePanSpeed = v));
+
+            Section("Online");
+            Range("Practice with ping", 0f, 150f, D.simulatedLatencyMs, v => Mathf.RoundToInt(v) + " ms", v => S.Modify(d => d.simulatedLatencyMs = Mathf.RoundToInt(v)), true);
         }
 
-        private bool languageDirty;
-
-        private void Update()
+        private void BuildMouse()
         {
-            if (languageDirty)
+            Section("Mouse");
+            Range("Mouse speed", 0f, 100f, D.otherGameSensitivity, v => v.ToString("0"), v =>
             {
-                languageDirty = false;
-                ShowTab(currentTab);
-            }
-            // Slide the underline under the active tab.
-            if (tabIndicator == null || tabButtons.Count == 0) return;
-            var target = (RectTransform)tabButtons[(int)currentTab].transform;
-            Vector3 local = tabIndicator.parent.InverseTransformPoint(target.TransformPoint(target.rect.center));
-            float goalX = local.x;
-            float k = 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime);
-            Vector2 pos = tabIndicator.anchoredPosition;
-            pos.x = Mathf.Lerp(pos.x, goalX, k);
-            tabIndicator.anchoredPosition = pos;
-            Vector2 size = tabIndicator.sizeDelta;
-            size.x = Mathf.Lerp(size.x, 24f, k);
-            tabIndicator.sizeDelta = size;
-        }
-
-        private static SettingsManager S => SettingsManager.Instance;
-        private static SettingsData D => SettingsManager.Current;
-
-        private static string Percent(float v) => Mathf.RoundToInt(v * 100f) + "%";
-
-        private void BuildAudio()
-        {
-            UIFactory.Header(theme, content, "Volume");
-            UIFactory.SliderRow(theme, content, "Master", 0f, 1f, D.masterVolume, Percent, v => S.Modify(d => d.masterVolume = v));
-            UIFactory.SliderRow(theme, content, "Effects", 0f, 1f, D.sfxVolume, Percent, v => S.Modify(d => d.sfxVolume = v));
-            UIFactory.SliderRow(theme, content, "Music", 0f, 1f, D.musicVolume, Percent, v => S.Modify(d => d.musicVolume = v));
-            UIFactory.Header(theme, content, "Output");
-            UIFactory.SwitchRow(theme, content, "Sound effects", D.sfxEnabled, on => S.Modify(d => d.sfxEnabled = on));
-            UIFactory.SwitchRow(theme, content, "Lo-fi music", D.musicEnabled, on => S.Modify(d => d.musicEnabled = on));
+                float converted = SensitivityConverter.FromOtherGame(v);   // same 0-100 scale as a MOBA client
+                S.Modify(d => { d.otherGameSensitivity = Mathf.RoundToInt(v); d.cursorSensitivity = converted; });
+            }, true);
+            Range("Cursor size", 0.5f, 2f, D.cursorScale, v => v.ToString("0.00") + "x", v => S.Modify(d => d.cursorScale = v));
+            Toggle("Keep mouse inside the window", D.confineCursor, on => S.Modify(d => d.confineCursor = on));
         }
 
         private void BuildVideo()
         {
-            UIFactory.Header(theme, content, "Language");
-            UIFactory.CycleRow(theme, content, "Language", MobaTrainer.Localization.Loc.NativeNames, Mathf.Max(0, D.language), i =>
-            {
-                S.Modify(d => d.language = i);
-                languageDirty = true;   // rebuild the rows next frame so every label follows
-            });
-
-            UIFactory.Header(theme, content, "Display");
-            int fpsIndex = System.Array.IndexOf(FpsValues, D.fpsCap);
-            if (fpsIndex < 0) fpsIndex = 2;
-            UIFactory.CycleRow(theme, content, "Frame rate limit", FpsLabels, fpsIndex, i => S.Modify(d => d.fpsCap = FpsValues[i]));
-            UIFactory.SwitchRow(theme, content, "V-Sync", D.vSync, on => S.Modify(d => d.vSync = on));
-            UIFactory.CycleRow(theme, content, "Window mode", WindowLabels, (int)D.windowMode, i => S.Modify(d => d.windowMode = (WindowModeSetting)i));
-            UIFactory.SwitchRow(theme, content, "Show FPS", D.showFps, on => S.Modify(d => d.showFps = on));
+            Section("Display");
+            Choice("Window mode", WindowLabels, (int)D.windowMode, i => S.Modify(d => d.windowMode = (WindowModeSetting)i));
+            int fps = Array.IndexOf(FpsValues, D.fpsCap);
+            Choice("Frame rate limit", FpsLabels, fps < 0 ? 2 : fps, i => S.Modify(d => d.fpsCap = FpsValues[i]));
+            Toggle("V-Sync", D.vSync, on => S.Modify(d => d.vSync = on));
+            Toggle("Show FPS", D.showFps, on => S.Modify(d => d.showFps = on));
         }
 
-        private void BuildControls()
+        private void BuildAudio()
         {
-            // Only what a MOBA player recognises; everything technical uses MOBA-client-like defaults.
-            UIFactory.Header(theme, content, "Mouse");
-            Slider speed = UIFactory.SliderRow(theme, content, "Mouse speed", 0f, 100f, D.otherGameSensitivity, v => v.ToString("0"), v =>
+            Section("Volume");
+            Range("Master", 0f, 1f, D.masterVolume, Percent, v => S.Modify(d => d.masterVolume = v));
+            Range("Effects", 0f, 1f, D.sfxVolume, Percent, v => S.Modify(d => d.sfxVolume = v));
+            Range("Music", 0f, 1f, D.musicVolume, Percent, v => S.Modify(d => d.musicVolume = v));
+
+            Section("Output");
+            Toggle("Sound effects", D.sfxEnabled, on => S.Modify(d => d.sfxEnabled = on));
+            Toggle("Lo-fi music", D.musicEnabled, on => S.Modify(d => d.musicEnabled = on));
+        }
+
+        private void BuildLanguage()
+        {
+            Section("Language");
+            Choice("Language", Loc.NativeNames, Mathf.Max(0, D.language), i =>
             {
-                float converted = SensitivityConverter.FromOtherGame(v);   // same 0-100 scale as a MOBA client
-                S.Modify(d => { d.otherGameSensitivity = Mathf.RoundToInt(v); d.cursorSensitivity = converted; });
+                S.Modify(d => d.language = i);
+                languageDirty = true;   // rebuild next frame so every label follows
             });
-            speed.wholeNumbers = true;
-            UIFactory.SliderRow(theme, content, "Cursor size", 0.5f, 2f, D.cursorScale, v => v.ToString("0.00") + "x", v => S.Modify(d => d.cursorScale = v));
-            UIFactory.SwitchRow(theme, content, "Keep mouse inside the window", D.confineCursor, on => S.Modify(d => d.confineCursor = on));
-
-            UIFactory.Header(theme, content, "Camera");
-            UIFactory.CycleRow(theme, content, "Camera on start", LockLabels, D.cameraLockedByDefault ? 1 : 0, i => S.Modify(d => d.cameraLockedByDefault = i == 1));
-            UIFactory.SliderRow(theme, content, "Camera move speed (mouse)", 5f, 60f, D.edgePanSpeed, v => v.ToString("0"), v => S.Modify(d => d.edgePanSpeed = v));
-
-            UIFactory.Header(theme, content, "Combat");
-            UIFactory.CycleRow(theme, content, "Champion", HeroLabels, Mathf.Clamp(D.hero, 0, HeroLabels.Length - 1), i => S.Modify(d => d.hero = i));
-            if (InputManager.Instance != null)
-            {
-                bool onF = string.Equals(InputManager.Instance.BindingPath(GameAction.Blink), "<Keyboard>/f", System.StringComparison.OrdinalIgnoreCase);
-                UIFactory.CycleRow(theme, content, "Blink key", BlinkKeyLabels, onF ? 1 : 0,
-                    i => InputManager.Instance.ApplyBinding(GameAction.Blink, i == 1 ? "<Keyboard>/f" : "<Keyboard>/d"));
-            }
-            UIFactory.SwitchRow(theme, content, "Auto attack", D.autoAttackWhenIdle, on => S.Modify(d => d.autoAttackWhenIdle = on));
-            UIFactory.SwitchRow(theme, content, "Attack move on cursor", D.attackMoveOnCursor, on => S.Modify(d => d.attackMoveOnCursor = on));
-            UIFactory.SwitchRow(theme, content, "Attack move without click (key only)", D.attackMoveOnKeyPress, on => S.Modify(d => d.attackMoveOnKeyPress = on));
-            UIFactory.SwitchRow(theme, content, "Show attack range", D.showRangeOnAttackMove, on => S.Modify(d => d.showRangeOnAttackMove = on));
-
-            UIFactory.Header(theme, content, "Cast mode");
-            UIFactory.SwitchRow(theme, content, "Cast the pressed spell upon pressing another spell", D.queueAbilities, on => S.Modify(d => d.queueAbilities = on));
-            GameAction[] castKeys = { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.Blink };
-            foreach (GameAction ga in castKeys)
-            {
-                int slot = GameActionInfo.CastSlot(ga);
-                string key = InputManager.Instance != null ? InputManager.Instance.BindingShort(ga) : ga.ToString();
-                UIFactory.CycleRow(theme, content, $"{MobaTrainer.Localization.Loc.T(GameActionInfo.DisplayName(ga))}  <color=#5E5E6B>{key}</color>", CastModeLabels, (int)D.GetCastMode(slot),
-                    i => S.Modify(d => d.castModes[slot] = (CastMode)i));
-            }
-
-            UIFactory.Header(theme, content, "Online");
-            Slider latency = UIFactory.SliderRow(theme, content, "Practice with ping", 0f, 150f, D.simulatedLatencyMs, v => Mathf.RoundToInt(v) + " ms", v => S.Modify(d => d.simulatedLatencyMs = Mathf.RoundToInt(v)));
-            latency.wholeNumbers = true;
         }
 
         private void BuildKeybinds()
         {
-            UIFactory.Header(theme, content, "Click a key, then press the new one  -  Esc cancels");
             InputManager input = InputManager.Instance;
             if (input == null) return;
-
-            for (int i = 0; i < GameActionInfo.Count; i++)
+            Note("Click a key, then press the new one  -  Esc cancels");
+            foreach ((string group, GameAction[] actions) in KeyGroups)
             {
-                var ga = (GameAction)i;
-                if (ga == GameAction.AbilityR || ga == GameAction.Utility) continue; // not part of the current kit
-                RectTransform row = UIFactory.Row(theme, content, GameActionInfo.DisplayName(ga), out _, 200f);
-                Button b = UIFactory.Button(theme, row, "Bind", input.BindingDisplay(ga), ButtonStyle.Secondary, new Vector2(200f, 40f), theme.sizeSmall);
-                UIFactory.Place((RectTransform)b.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(200f, 40f));
-                TextMeshProUGUI label = UIFactory.Label(b);
-                bindingLabels[ga] = label;
-
-                if (!GameActionInfo.IsRebindable(ga))
+                Section(group);
+                foreach (GameAction ga in actions)
                 {
-                    b.interactable = false;
-                    continue;
+                    Button key = KeyCap(GameActionInfo.DisplayName(ga), input.BindingDisplay(ga));
+                    TextMeshProUGUI label = UIFactory.Label(key);
+                    bindingLabels[ga] = label;
+                    if (!GameActionInfo.IsRebindable(ga))
+                    {
+                        key.interactable = false;
+                        continue;
+                    }
+                    key.onClick.AddListener(() =>
+                    {
+                        if (input.IsRebinding) return;
+                        UIFactory.SetLabelColors(key, Palette.Accent, Palette.Accent);
+                        label.text = "Press a key";
+                        input.StartRebind(ga, ok => RefreshBindingLabels());
+                    });
                 }
-
-                b.onClick.AddListener(() =>
-                {
-                    if (input.IsRebinding) return;
-                    UIFactory.SetLabelColors(b, Palette.Accent, Palette.Accent);
-                    label.text = "Press a key";
-                    input.StartRebind(ga, ok => RefreshBindingLabels());
-                });
             }
+            ActionRow("Reset to defaults", () => input.ResetAllBindings());
+        }
 
-            RectTransform resetRow = UIFactory.Rect("ResetRow", content);
-            UIFactory.Layout(resetRow, 72f);
-            Button reset = UIFactory.Button(theme, resetRow, "ResetBindings", "Reset to defaults", ButtonStyle.Danger, new Vector2(200f, 40f), theme.sizeSmall);
-            UIFactory.Place((RectTransform)reset.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(200f, 40f));
-            reset.onClick.AddListener(() => input.ResetAllBindings());
+        private static string Percent(float v) => Mathf.RoundToInt(v * 100f) + "%";
+
+        /// <summary>0 = D, 1 = F, -1 = the player bound Blink to another key.</summary>
+        private static int BlinkKeyIndex()
+        {
+            string path = InputManager.Instance.BindingPath(GameAction.Blink);
+            if (string.Equals(path, "<Keyboard>/d", StringComparison.OrdinalIgnoreCase)) return 0;
+            return string.Equals(path, "<Keyboard>/f", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
         }
 
         private void RefreshBindingLabels()
         {
             InputManager input = InputManager.Instance;
             if (input == null) return;
+            paintBlinkKey?.Invoke(BlinkKeyIndex());
             foreach (KeyValuePair<GameAction, TextMeshProUGUI> kv in bindingLabels)
             {
                 if (kv.Value == null) continue;
                 kv.Value.text = input.BindingDisplay(kv.Key);
-                Button b = kv.Value.GetComponentInParent<Button>();
+                Button b = kv.Value.GetComponentInParent<Button>(true);
                 if (b != null) UIFactory.SetLabelColors(b, Palette.Text, Palette.Text);
             }
         }

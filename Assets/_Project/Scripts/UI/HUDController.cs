@@ -149,7 +149,7 @@ namespace MobaTrainer.UI
                 v.frame = UIFactory.Outline(theme, root, IdleFrame(v), theme.radiusButton);
 
                 // The bound key is the only label: Q / W / E / D or F.
-                v.key = UIFactory.Text(theme, root, "Key", "", theme.sizeTitle, Palette.Text, TextAlignmentOptions.Center, TextWeight.Heading);
+                v.key = UIFactory.Text(theme, root, "Key", "", theme.sizeTitle, Palette.Text, TextAlignmentOptions.CenterGeoAligned, TextWeight.Heading);   // by its outline: the Q has a long tail
                 UIFactory.Stretch(v.key.rectTransform);
 
                 v.cooldown = UIFactory.Image(root, "Cooldown", Palette.Hex(0x000000, 0.7f), theme.rounded);

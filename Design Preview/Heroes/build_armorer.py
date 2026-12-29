@@ -1,5 +1,5 @@
 """Armorer: the owner's Tripo Studio character (tripo/Armorer_Tripo.glb) made playable: arms cut free from a slimmer jacket, real hands in
-fingerless gloves instead of hands in the pockets, black hair, white skin, a black tank top with an open neckline and a choker, slate jacket,
+fingerless gloves instead of hands in the pockets, black hair, white skin, a black tank top that closes high around the neck, a choker above it, slate jacket,
 plum trousers, headphones, chest strap, striped side straps, a stepped cleaver on the back, the shared skeleton and all clips.
 First:  python tripo/prepare.py tripo/Armorer_Tripo.glb <work folder>          (needs numpy, scipy, Pillow; writes body.npz)
 Then:   blender -b --factory-startup -P build_armorer.py -- <output folder> [look|clips|export] <work folder>"""
@@ -62,7 +62,7 @@ for s, sg in (("L", 1), ("R", -1)):
     m.add(pts, [tuple(f) if sg > 0 else tuple(reversed(f)) for f in hf], "glove", ["Hand." + s, "Forearm." + s], power=8, pat=[tuple(x) for x in seam.tolist()])
     mo = BODY["MOUTH_" + s]; c = V(mo.mean(0).tolist()); a = c - d1 * .034; b = c + d1 * .010
     m.tube("cuff", [a, a.lerp(b, .5), b, b + d1 * .003, b - d1 * .012], [(.040, .044), (.040, .043), (.036, .039), (.030, .033), (.024, .027)], ["Forearm." + s, "Hand." + s], steps=14, sides=40, caps=(0, 0), power=6)
-# ---- choker with a steel ring, the rim of the tank top, headphones on the collar, chest strap with a small pouch
+# ---- choker with a steel ring, the high collar of the tank top, headphones on the collar, chest strap with a small pouch
 skin_ = tree((BODY["P"].tolist(), BODY["F"])); top_ = tree((BODY["P"].tolist(), BODY["F"][BODY["WEAR"] == 1].tolist())); hip_ = tree((BODY["P"].tolist(), BODY["F"][(BODY["WEAR"] == 2) | (BODY["WEAR"] == 3)].tolist()))
 def round_neck(n=72):
     """Distance of the neck from its middle line all around, without the drawn buckle."""
@@ -72,17 +72,13 @@ def round_neck(n=72):
         for _ in range(6): r = (np.roll(r, 1) + 2 * r + np.roll(r, -1)) / 4
         R.append(r)
     return a, np.max(R, 0)
-na, nr = round_neck(); ring_ = lambda k, o, dz: V((math.sin(na[k % 72]) * (nr[k % 72] + o), .045 - math.cos(na[k % 72]) * (nr[k % 72] + o), 1.7165 - .010 * math.cos(na[k % 72]) + dz))      # lower in front
-g = [[ring_(k, o, dz) for dz, o in ((-.017, .0010), (-.015, .0044), (0, .0052), (.015, .0044), (.017, .0010))] for k in range(73)]
+na, nr = round_neck(); ring_ = lambda k, o, dz: V((math.sin(na[k % 72]) * (nr[k % 72] + o), .045 - math.cos(na[k % 72]) * (nr[k % 72] + o), 1.7275 - .010 * math.cos(na[k % 72]) + dz))      # lower in front
+g = [[ring_(k, o, dz) for dz, o in ((-.0105, .0010), (-.0095, .0040), (0, .0048), (.0095, .0040), (.0105, .0010))] for k in range(73)]
 m.sheet("leather", g, .003, ["Neck"], power=3)
-for dz in (-.0135, .0135): m.tube("silver", [ring_(k, .0062, dz) for k in range(73)], [(.0011, .0011)] * 73, ["Neck"], sides=6)
+for dz in (-.0080, .0080): m.tube("silver", [ring_(k, .0056, dz) for k in range(73)], [(.0011, .0011)] * 73, ["Neck"], sides=6)
 q = ring_(0, .0105, 0); m.ring("silver", q + V((0, 0, -.012)), .0125, (.0021, .0021), ["Neck"], axis=(0, -1, .12), sides=26, wall=8); m.prim("box", "silver", q + V((0, .003, .002)), (.010, .006, .012), ["Neck"], bevel=.002)
-NECKLINE = lambda x: 1.566 + .125 * (abs(x) / .072) ** 2.5                              # open neck of the tank top; the material uses the same curve
-row = []
-for i in range(61):
-    x = -.071 + .142 * i / 60; h = skin_.ray_cast(V((x, -.40, NECKLINE(x))), V((0, 1, 0))); row.append(h[0] + V((0, -.0012, 0)))
-for _ in range(2): row = [row[0]] + [(row[i - 1] + row[i] * 2 + row[i + 1]) / 4 for i in range(1, 60)] + [row[60]]
-m.tube("trim", row, [(.0052, .0026)] * 61, ["Chest", "Spine", "Neck"], sides=10, power=4)
+g = [[ring_(k, o, dz - .0275) for dz, o in ((-.0190, .0120), (-.0120, .0062), (-.0040, .0036), (.0040, .0034), (.0098, .0042), (.0118, .0026), (.0100, .0002))] for k in range(73)]
+m.sheet("trim", g, .0024, ["Neck", "Chest"], power=3)                                    # ribbed collar, a finger of white neck between it and the choker
 for s, sg in (("L", 1), ("R", -1)):
     c = V((sg * .124, -.076, 1.628)); ax = V((sg * .62, -.76, .16)).normalized(); HP = ["Chest"]
     m.prim("cyl", "phone", c, (.078, .078, .030), HP, axis=ax, bevel=.007, seg=28); m.prim("cyl", "leather", c - ax * .020, (.070, .070, .018), HP, axis=ax, bevel=.007, seg=28)
@@ -174,9 +170,10 @@ def pic_color(nt, kind, glow=False):
         tri = lambda q: g.m("ABSOLUTE", g.sub(g.m("FRACT", g.mul(q, 1 / .030)), .5)); lines = g.m("MAXIMUM", g.step(tri(g.add(X_, g.mul(Z_, .8))), .40, .05), g.step(tri(g.sub(X_, g.mul(Z_, .8))), .40, .05))
         area = g.mul(g.mul(g.step(X_, .055, .004), g.sub(1, g.step(Y_, -.035, .01))), g.mul(g.step(Z_, .84, .004), g.sub(1, g.step(Z_, 1.055, .004))))
         tone = g.mix(g.mul(area, g.sub(1, g.mul(lines, .85))), tone, g.mix(.55, tone, rgb("6E6474")))
-        # white skin: face, neck, belly, shoulders and the open neckline of the tank top. Yellowish bright bits are hair tips, grey ones metal.
-        head, inner = fac("head"), fac("inner"); ax = g.m("ABSOLUTE", X_); open_ = neck_open(g); column = AND(AND(head, NOT(g.step(Z_, 1.752, .008))), NOT(g.step(Y_, .078, .01)))
-        rosy = AND(AND(pale, NOT(red)), g.step(g.sub(b_, g_), -.004, .012)); own = AND(rosy, g.m("MAXIMUM", head, g.step(g.sub(r_, g_), .026, .010))); bare = OR(open_, column)
+        # white skin: face, neck, belly and shoulders. Yellowish bright bits are hair tips, grey ones metal.
+        head, inner = fac("head"), fac("inner"); ax = g.m("ABSOLUTE", X_); was = neck_open(g); column = AND(AND(head, NOT(g.step(Z_, 1.752, .008))), NOT(g.step(Y_, .078, .01)))
+        top = g.step(g.sub(Z_, g.m("MULTIPLY_ADD", Y_, .10, 1.6990)), 0, .0015); cover = AND(OR(was, column), NOT(top)); open_ = AND(was, top); column = AND(column, top)      # the tank top now covers what the picture left open, up to its collar
+        rosy = AND(AND(pale, NOT(red)), g.step(g.sub(b_, g_), -.004, .012)); own = AND(AND(rosy, g.m("MAXIMUM", head, g.step(g.sub(r_, g_), .026, .010))), NOT(cover)); bare = OR(open_, column)
         sl = g.m("MULTIPLY_ADD", lum, 2.5, -1.02, clamp=True); white = g.mix(sl, rgb("B9B1C0"), rgb("FFFCFD"))
         bone = lambda x0, z0, x1, z1, w: g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", g.sub(Z_, g.m("MULTIPLY_ADD", g.sub(ax, x0), (z1 - z0) / (x1 - x0), z0)), w), 2), -1))                       # collarbones and the hollow between them
         span = AND(g.step(ax, .010, .010), NOT(g.step(ax, .072, .02))); shade = g.m("MULTIPLY", AND(span, bone(.012, 1.6395, .072, 1.6560, .0055)), .55); lift = g.m("MULTIPLY", AND(span, bone(.012, 1.6500, .072, 1.6665, .0060)), 1.0)
@@ -184,14 +181,17 @@ def pic_color(nt, kind, glow=False):
         chest = g.mix(g.m("MAXIMUM", g.m("MAXIMUM", shade, g.mul(pit, .5)), mid), rgb("F3EEF2"), rgb("B4AAB9")); chest = g.mix(g.mul(lift, .8), chest, rgb("FFFDFE")); chest = g.mix(g.mul(g.step(Z_, 1.700, .03), .35), chest, rgb("B9B1C0"))
         keep = AND(OR(red, pale), NOT(AND(head, NOT(OR(red, rosy)))))
         out = g.mix(keep, tone, c); out = g.mix(own, out, white); out = g.mix(bare, out, g.mix(AND(column, NOT(open_)), chest, g.mix(.5, white, rgb("F1ECF0"))))
+        cloth = g.mix(g.m("MAXIMUM", shade, g.mul(pit, .6)), rgb("0A0B0E"), rgb(TONES[1][0])); cloth = g.mix(g.mul(lift, .35), cloth, rgb("23252D")); out = g.mix(cover, out, cloth)
         return g.mix(g.mul(OR(own, bare), SKIN_GLOW), rgb("000000"), out) if glow else out
     if kind == 2: return g.mix(g.new("TexNoise").outputs[0], rgb("1B1E2A"), rgb("2A2E3E"))                         # where a hand was in the pocket
+SHIRT_DULL = .96                                                                         # roughness of the tank top
 SKIN_GLOW = .16                                                                          # the white skin stays white on the side away from the sun
-def neck_open(g):
+def neck_open(g):                                                                         # where the picture shows skin between the edges of the jacket
     xyz = g.new("SeparateXYZ"); g.link(g.new("Attribute", attribute_name="rest").outputs["Vector"], xyz.inputs[0]); line = g.m("MULTIPLY_ADD", g.m("POWER", g.m("DIVIDE", g.m("ABSOLUTE", xyz.outputs[0]), .072), 2.5), .125, 1.566)
     return g.mul(g.new("Attribute", attribute_name="inner").outputs["Fac"], g.step(g.sub(xyz.outputs[2], line), 0, .0015))
-def pic_part(nt, i):                                                                      # 1 roughness, 2 metal; bare skin is neither polished nor metal
-    g = paint.G(nt); s = g.new("SeparateColor"); g.link(picture(nt, "mr"), s.inputs[0]); o = neck_open(g); return g.add(g.mul(s.outputs[i], g.sub(1, o)), g.mul(o, .62 if i == 1 else 0))
+def pic_part(nt, i):                                                                      # 1 roughness, 2 metal; bare skin is neither polished nor metal, the cloth over it as dull as the rest of the tank top
+    g = paint.G(nt); s = g.new("SeparateColor"); g.link(picture(nt, "mr"), s.inputs[0]); o = neck_open(g); xyz = g.new("SeparateXYZ"); g.link(g.new("Attribute", attribute_name="rest").outputs["Vector"], xyz.inputs[0])
+    skin = g.step(g.sub(xyz.outputs[2], g.m("MULTIPLY_ADD", xyz.outputs[1], .10, 1.6990)), 0, .0015); return g.add(g.mul(s.outputs[i], g.sub(1, o)), g.mul(o, g.m("MULTIPLY_ADD", skin, .62 - SHIRT_DULL, SHIRT_DULL) if i == 1 else 0))
 def pic_normal(nt): n = nt.nodes.new("ShaderNodeNormalMap"); n.uv_map = "pic"; nt.links.new(picture(nt, "normal"), n.inputs[1]); return n.outputs[0]
 me = bpy.data.meshes.new("Armorer"); me.from_pydata(BODY["P"].tolist(), [], BODY["F"].tolist()); me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
 me.uv_layers.new(name="UVMap"); me.uv_layers.new(name="pic").data.foreach_set("uv", BODY["UV"].astype(np.float32).ravel()); KIND = np.where(BODY["KIND"] == 3, 2, BODY["KIND"])
@@ -231,11 +231,12 @@ class Fitted(Animator):
             x, y, z = p["hand." + s]; p["hand." + s] = (x, y, z + self.up); x, y, z = p["foot." + s]; p["foot." + s] = (x, y * self.leg + B["Shin." + s][1].y - .02, z + self.ankle)
         x, y, z = p["hips"]; p["hips"] = (x, y, z * self.leg)
         return super().solve(p)
-READY = {  # low and side-on, left shoulder towards the enemy, weight on the back leg: right gun drawn back at the hip, left one up as a guard
-    "hips": (.0, .035, -.125), "hips_r": (9, 1, -30), "spine": (5, 0, 5), "chest": (7, 2, 3), "neck": (0, 0, 9), "head": (-6, 3, 13),
-    "hand.R": (-.330, -.030, 1.090), "elbow.R": (-.7, 1, .1), "aim.R": (.34, -.86, -.30), "top.R": (0, -.3, 1),
-    "hand.L": (.215, -.350, 1.250), "elbow.L": (.9, .5, -.5), "aim.L": (.10, -.78, .30), "top.L": (0, -.3, 1),
-    "foot.L": (.135, -.250, .10), "foot_r.L": (0, 0, 6), "foot.R": (-.160, .235, .10), "foot_r.R": (0, 0, -58), "knee.R": (-.75, -.80, 0), "knee.L": (.12, -1, 0),
+READY = {  # tall and side-on, left shoulder towards the enemy, weight on the right leg, eyes over the collar: right gun low beside the hip, left one held loosely in front
+    "hips": (-.040, .030, -.034), "hips_r": (2, 4, -30), "spine": (4, -3, 6), "chest": (9, -3, 4), "neck": (9, 0, 9), "head": (3, 3, 13),
+    "hand.R": (-.365, -.045, 1.085), "elbow.R": (-1, .75, .1), "aim.R": (.16, -.82, -.52), "top.R": (-.12, -.45, .88),
+    "hand.L": (.250, -.350, 1.225), "elbow.L": (1, .35, -.25), "aim.L": (-.22, -.90, .12), "top.L": (.10, -.2, 1),
+    "clav.L": (0, -3, -5), "clav.R": (0, 4, 6),
+    "foot.L": (.115, -.150, .10), "foot_r.L": (0, 0, 10), "foot.R": (-.115, .110, .10), "foot_r.R": (0, 0, -50), "knee.R": (-.70, -.85, 0), "knee.L": (.22, -1, 0),
 }
 BASE.update(READY)
 AIM_R = {"hand.R": (-.09, -.50, 1.435), "aim.R": (.01, -1, .015), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "fix.R": (1, 0, 0),
@@ -256,8 +257,8 @@ def idle(f):                                                                    
 A.clip("Idle", 80, idle, loop=True)
 
 REST = {**BASE,  # nobody around: standing tall on the right leg, left hip loose, body side-on, looking over the left shoulder
-    "hips": (-.050, .020, -.014), "hips_r": (-3, 5, -34), "spine": (2, -5, 7), "chest": (3, -3, 6), "neck": (6, 0, 9), "head": (5, -4, 15),
-    "hand.R": (-.335, .000, 1.000), "elbow.R": (-.5, 1, 0), "aim.R": (.02, -.30, -1), "top.R": (-.2, -1, .3),
+    "hips": (-.050, .020, -.014), "hips_r": (-3, 5, -34), "spine": (3, -5, 7), "chest": (5, -3, 6), "neck": (9, 0, 9), "head": (6, -4, 15),
+    "hand.R": (-.350, -.030, 1.010), "elbow.R": (-1, .75, 0), "aim.R": (.10, -.62, -.80), "top.R": (-.2, -.8, .5),
     "hand.L": (.300, -.245, 1.300), "elbow.L": (1, .35, -.8), "aim.L": (.62, -.10, .78), "top.L": (.2, .8, .1),
     "foot.L": (.150, -.150, .10), "foot_r.L": (0, 0, 16), "foot.R": (-.105, .055, .10), "foot_r.R": (0, 0, -44), "knee.R": (-.55, -1, 0), "knee.L": (.32, -1, 0)}
 def rest(f):                                                                         # an easy sway with a quiet nod, as if listening to music
@@ -269,14 +270,16 @@ def rest(f):                                                                    
     return p
 A.clip("Rest", 64, rest, loop=True)
 
-def arms(u, wave):                                                                   # the right arm carries its gun low beside the hip and hardly moves, the left one swings loosely across the body
-    step, sw = wave(2 * u, .43), wave(u, .045); lag = wave(u, .16); f, b = max(0.0, -sw), max(0.0, sw)       # sw = -1: right leg in front, left hand in front
-    return {"hand.R": (-.350, .060 - .032 * wave(u, .06), 1.070 + .012 * step), "elbow.R": (-.62, 1, .05), "aim.R": (-.12, -.42 + .08 * lag, -.90), "top.R": (-.25, -.88, .45),
-            "hand.L": (.335 - .150 * f - .020 * b, -.040 + .240 * sw, .965 + .100 * f + .055 * b + .010 * step), "elbow.L": (.55 - .25 * b, 1, -.25), "aim.L": (.02 - .30 * f, -.30 - .42 * lag, -.90), "top.L": (.10, -.90, .38)}
-walk, speed = stride(24, turn=-7, arms=arms)
+def arms(u, wave):                                                                   # elbows out: the right hand keeps its gun beside the hip, the left one floats loosely in front of the belt and follows a moment late
+    step, sw, late = wave(2 * u, .43), wave(u, .06), wave(u, .17)                       # sw = -1: right leg in front, left hand in front
+    return {"hand.R": (-.375 + .008 * late, -.055 - .035 * sw, 1.105 + .014 * step), "elbow.R": (-1, .62, .10), "aim.R": (.10 + .03 * late, -.80, -.58 - .05 * step), "top.R": (-.15, -.50, .85),
+            "hand.L": (.235 + .030 * sw, -.365 + .062 * sw, 1.155 - .018 * late + .012 * step), "elbow.L": (1, .30, .05 + .10 * sw), "aim.L": (-.42 - .10 * late, -.80, -.20 + .10 * late), "top.L": (.12, -.20, .95)}
+walk, speed = stride(24, front=.26, back=.39, stance=.38, width=.036, lean=32, sink=.022, bounce=.022, sway=.024, twist=9, drop=6, turn=-9, out=3, kick=.95, toe=50, look=.16, bend=(.16, .36, .44, .22), tilt=(4, 5), hunch=(9, 4), arms=arms)
 A.clip("Walk", 24, walk, loop=True, wind=(0, 11, 0))
 print("WALKSPEED", round(speed * Fitted.leg, 4))
-A.clip("Stop", 11, brake())
+A.clip("Stop", 11, keyed([                                                              # the last step: the lean runs out, the chest straightens, the hands swing on and settle
+    (0, {"hips": (-.020, .015, -.056), "hips_r": (6, 2, -20), "spine": (9, -1, 3), "chest": (13, -2, 1), "neck": (9, 0, 6), "head": (0, 3, 10), "hand.R": (-.375, -.060, 1.100), "hand.L": (.240, -.350, 1.165), "aim.L": (-.36, -.86, -.08), "foot.L": (.100, -.215, .102), "foot_r.L": (-5, 0, 6)}, "io"),
+    (4, {"hips": (-.034, .036, -.048), "hips_r": (1, 4, -29), "spine": (3, -3, 6), "chest": (7, -3, 4), "head": (1, 3, 13), "hand.R": (-.365, -.066, 1.094), "hand.L": (.250, -.372, 1.215), "foot.L": (.112, -.165, .10)}, "io"), (11, {}, "io")], BASE))
 
 A.clip("Attack", 18, keyed([(0, {}, "io"), (4, up(AIM_R, {"hand.R": (-.09, -.46, 1.42), "chest": (2, 0, 8)}), "out"), (6, AIM_R, "io"),
     (8, up(AIM_R, {"hand.R": (-.11, -.33, 1.50), "aim.R": (.02, -1, .34), "chest": (-6, 0, 3), "hips": (.01, .01, -.045), "clav.R": (0, 6, 0)}), "snap"), (11, up(AIM_R, {"hand.R": (-.10, -.44, 1.44), "aim.R": (.01, -1, .05)}), "io"), (18, {}, "io")], BASE))

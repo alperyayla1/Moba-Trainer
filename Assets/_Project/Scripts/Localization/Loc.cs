@@ -216,6 +216,16 @@ namespace MobaTrainer.Localization
             new[] { "Cast mode per key", "키별 시전 방식", "Modo de lanzamiento por tecla", "Modo de conjuração por tecla", "Tuşa göre kullanım modu" },
             new[] { "Click a key, then press the new one  -  Esc cancels", "키를 클릭한 뒤 새 키를 누르세요  -  Esc로 취소", "Haz clic en una tecla y pulsa la nueva  -  Esc cancela", "Clique numa tecla e aperte a nova  -  Esc cancela", "Bir tuşa tıkla, sonra yenisine bas  -  Esc iptal" },
 
+            new[] { "Game", "게임", "Juego", "Jogo", "Oyun" },
+            new[] { "Champion", "챔피언", "Campeón", "Campeão", "Şampiyon" },
+            new[] { "Movement", "이동", "Movimiento", "Movimento", "Hareket" },
+            new[] { "Abilities", "스킬", "Habilidades", "Habilidades", "Yetenekler" },
+            new[] { "Items", "아이템", "Objetos", "Itens", "Eşyalar" },
+            new[] { "General", "일반", "General", "Geral", "Genel" },
+            new[] { "Search", "검색", "Buscar", "Buscar", "Ara" },
+            new[] { "Back", "뒤로", "Volver", "Voltar", "Geri" },
+            new[] { "Nothing found", "결과 없음", "Sin resultados", "Nada encontrado", "Sonuç yok" },
+
             // ---- settings: rows
             new[] { "Master", "전체", "General", "Geral", "Genel" },
             new[] { "Effects", "효과음", "Efectos", "Efeitos", "Efektler" },
@@ -246,6 +256,9 @@ namespace MobaTrainer.Localization
             new[] { "Press a key", "키를 누르세요", "Pulsa una tecla", "Aperte uma tecla", "Bir tuşa bas" },
 
             // ---- settings: values
+            new[] { "Wayfarer (blue)", "Wayfarer (파랑)", "Wayfarer (azul)", "Wayfarer (azul)", "Wayfarer (mavi)" },
+            new[] { "Arcanist (mage)", "Arcanist (마법사)", "Arcanist (mago)", "Arcanist (mago)", "Arcanist (büyücü)" },
+            new[] { "Armorer (5 weapons)", "Armorer (무기 5개)", "Armorer (5 armas)", "Armorer (5 armas)", "Armorer (5 silah)" },
             new[] { "Unlimited", "제한 없음", "Ilimitado", "Ilimitado", "Sınırsız" },
             new[] { "Borderless", "테두리 없는 창", "Sin bordes", "Sem bordas", "Kenarlıksız" },
             new[] { "Fullscreen", "전체 화면", "Pantalla completa", "Tela cheia", "Tam ekran" },

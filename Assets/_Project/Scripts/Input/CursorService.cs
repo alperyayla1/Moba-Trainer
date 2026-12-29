@@ -10,7 +10,7 @@ namespace MobaTrainer.Input
     public enum CursorState { Normal, Attack, Cast }
 
     /// <summary>
-    /// Game cursor, two modes (Settings > Controls):
+    /// Game cursor, two modes (Settings > Mouse):
     /// <list type="bullet">
     /// <item><b>System (default)</b>: a hardware cursor (Cursor.SetCursor, CursorMode.Auto) with our own art.
     /// It moves exactly like the Windows pointer, with zero extra latency. Like typical MOBA clients, the

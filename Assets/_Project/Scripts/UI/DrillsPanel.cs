@@ -153,7 +153,7 @@ namespace MobaTrainer.UI
             label.rectTransform.offsetMin = Vector2.zero;
             label.rectTransform.offsetMax = new Vector2(-56f, 0f);
             UISwitch sw = UIFactory.Switch(theme, endlessRoot, "Switch", endlessOn);
-            UIFactory.Place((RectTransform)sw.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(44f, 24f));
+            UIFactory.Place((RectTransform)sw.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(48f, 24f));
             sw.Changed += v => { endlessOn = v; endlessChanged?.Invoke(v); };
         }
 

@@ -75,8 +75,9 @@ namespace MobaTrainer.UI
                 TextMeshProUGUI lt = UIFactory.Label(b);
                 lt.font = theme.Font(TextWeight.Heading);
                 lt.characterSpacing = 6f;
+                lt.fontSize = 18f;
                 UIFactory.FitText(lt, 11f);
-                UIFactory.Layout(b, 44f, 200f);
+                UIFactory.Layout(b, 44f, modes[i].title.Length > 10 ? 290f : 200f);   // one size for all names
                 b.onClick.AddListener(() => { current = index; Refresh(); });
                 tabs.Add(b);
             }

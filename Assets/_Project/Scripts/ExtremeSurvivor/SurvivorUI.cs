@@ -118,7 +118,7 @@ namespace MobaTrainer.ExtremeSurvivor
                 // Key label (top right, small), like a MOBA item bar.
                 Image keyBg = UIFactory.Rounded(theme, v.frame.transform, "KeyBg", new Color(0f, 0f, 0f, 0.75f), 4f);
                 UIFactory.Place(keyBg.rectTransform, UIFactory.TopRight, UIFactory.TopRight, new Vector2(2f, 2f), new Vector2(18f, 16f));
-                v.key = UIFactory.Text(theme, keyBg.transform, "Key", (i + 1).ToString(), 11f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Semibold);
+                v.key = UIFactory.Text(theme, keyBg.transform, "Key", (i + 1).ToString(), 13f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Semibold);
                 UIFactory.Stretch(v.key.rectTransform);
                 var handle = v.frame.gameObject.AddComponent<SurvivorSlotHandle>();
                 handle.ui = this;
