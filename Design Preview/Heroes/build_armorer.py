@@ -231,11 +231,11 @@ class Fitted(Animator):
             x, y, z = p["hand." + s]; p["hand." + s] = (x, y, z + self.up); x, y, z = p["foot." + s]; p["foot." + s] = (x, y * self.leg + B["Shin." + s][1].y - .02, z + self.ankle)
         x, y, z = p["hips"]; p["hips"] = (x, y, z * self.leg)
         return super().solve(p)
-READY = {  # weapons low and ready, weight on the back leg
-    "hips": (.030, .010, -.060), "hips_r": (2, 4, 16), "spine": (2, -3, -4), "chest": (3, -4, -6), "neck": (3, 1, -3), "head": (4, 3, -4),
-    "hand.R": (-.30, -.19, 1.115), "elbow.R": (-.7, 1, -.2), "aim.R": (.16, -.80, -.55), "top.R": (0, -.4, 1),
-    "hand.L": (.31, -.10, 1.075), "elbow.L": (.8, 1, -.2), "aim.L": (-.05, -.62, -.78), "top.L": (0, -1, .5),
-    "foot.L": (.215, -.10, .10), "foot_r.L": (0, 0, 20), "foot.R": (-.185, .13, .10), "foot_r.R": (0, 0, -34), "knee.R": (-.50, -1, 0), "knee.L": (.38, -1, 0),
+READY = {  # low and side-on, left shoulder towards the enemy, weight on the back leg: right gun drawn back at the hip, left one up as a guard
+    "hips": (.0, .035, -.125), "hips_r": (9, 1, -30), "spine": (5, 0, 5), "chest": (7, 2, 3), "neck": (0, 0, 9), "head": (-6, 3, 13),
+    "hand.R": (-.330, -.030, 1.090), "elbow.R": (-.7, 1, .1), "aim.R": (.34, -.86, -.30), "top.R": (0, -.3, 1),
+    "hand.L": (.215, -.350, 1.250), "elbow.L": (.9, .5, -.5), "aim.L": (.10, -.78, .30), "top.L": (0, -.3, 1),
+    "foot.L": (.135, -.250, .10), "foot_r.L": (0, 0, 6), "foot.R": (-.160, .235, .10), "foot_r.R": (0, 0, -58), "knee.R": (-.75, -.80, 0), "knee.L": (.12, -1, 0),
 }
 BASE.update(READY)
 AIM_R = {"hand.R": (-.09, -.50, 1.435), "aim.R": (.01, -1, .015), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "fix.R": (1, 0, 0),
@@ -246,20 +246,34 @@ up = lambda *ds: {k: v for d in ds for k, v in d.items()}
 if MODE == "look": _clip = A.clip; A.clip = lambda n, *q, **k: _clip(n, *q, **k) if n == "Idle" else None          # the still pictures need one clip only
 print("STAGE model %.1fs" % (time.time() - T0))
 
-def idle(f):                                                                         # breathing, weight shift, a slow nod
-    a = 2 * math.pi * f / 80; beat = abs(math.sin(4 * a / 2))
+def idle(f):                                                                         # ready: breathing, small shifts between the feet
+    a = 2 * math.pi * f / 80
     p = dict(BASE); q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))
-    q("hips", .010 * math.sin(a), 0, -.006 * math.sin(2 * a) - .004 * beat); q("hips_r", 0, 1.2 * math.sin(a), 1.5 * math.sin(a))
-    q("chest", 1.6 * math.sin(2 * a + .6), -1.4 * math.sin(a), 0); q("neck", 2.4 * beat, 0, 0); q("head", 2.6 * beat, 2.5 * math.sin(a), 5 * math.sin(a + .8))
-    for s in "LR": q("hand." + s, 0, .004 * math.sin(2 * a), .010 * math.sin(2 * a + .3)); q("aim." + s, 0, 0, .04 * math.sin(2 * a + 1)); q("clav." + s, 0, 0, 0)
+    q("hips", .010 * math.sin(a), .008 * math.sin(a + .4), -.012 * math.sin(2 * a)); q("hips_r", 0, 1.0 * math.sin(a), 2.0 * math.sin(a))
+    q("chest", 1.8 * math.sin(2 * a - .5), -1.0 * math.sin(a), -1.2 * math.sin(a - .4)); q("neck", -.8 * math.sin(2 * a - .9), 0, 0); q("head", -1.2 * math.sin(2 * a - 1.3), 1.2 * math.sin(a), 2.0 * math.sin(a - .8))
+    for s, lag in (("L", .9), ("R", 1.4)): q("hand." + s, .006 * math.sin(a - lag), .008 * math.sin(2 * a - lag), .012 * math.sin(2 * a - lag)); q("aim." + s, 0, 0, .06 * math.sin(2 * a - lag - .5))
     return p
 A.clip("Idle", 80, idle, loop=True)
 
-def arms(u, s, c):                                                                   # c = 1: left leg in front, right hand in front. The guns lag a little behind the wrists.
-    lag = math.cos(2 * math.pi * (u - .13)); f, b = max(0.0, c), max(0.0, -c)
-    return {"hand.R": (-.292 + .035 * f, -.115 - .135 * c, 1.125 + .050 * f + .030 * b), "aim.R": (-.02 + .10 * f, -.86, -.50 + .20 * lag), "top.R": (-.12, -.45, 1), "elbow.R": (-.75, 1, -.15),
-            "hand.L": (.292 - .055 * b, -.085 + .175 * c, 1.115 + .085 * b + .035 * f), "aim.L": (-.06 - .16 * b, -.80, -.55 - .30 * lag), "top.L": (.10, -.45, 1), "elbow.L": (.75, 1, -.15)}
-walk, speed = run_cycle(24, front=.275, back=.425, stance=.37, lift=.29, lean=13, arms=arms)
+REST = {**BASE,  # nobody around: standing tall on the right leg, left hip loose, body side-on, looking over the left shoulder
+    "hips": (-.050, .020, -.014), "hips_r": (-3, 5, -34), "spine": (2, -5, 7), "chest": (3, -3, 6), "neck": (6, 0, 9), "head": (5, -4, 15),
+    "hand.R": (-.335, .000, 1.000), "elbow.R": (-.5, 1, 0), "aim.R": (.02, -.30, -1), "top.R": (-.2, -1, .3),
+    "hand.L": (.300, -.245, 1.300), "elbow.L": (1, .35, -.8), "aim.L": (.62, -.10, .78), "top.L": (.2, .8, .1),
+    "foot.L": (.150, -.150, .10), "foot_r.L": (0, 0, 16), "foot.R": (-.105, .055, .10), "foot_r.R": (0, 0, -44), "knee.R": (-.55, -1, 0), "knee.L": (.32, -1, 0)}
+def rest(f):                                                                         # an easy sway with a quiet nod, as if listening to music
+    a = 2 * math.pi * f / 64; beat = lambda lag: math.sin(2 * a - lag)
+    p = dict(REST); q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))
+    q("hips", .010 * math.sin(a), 0, -.007 + .007 * beat(0)); q("hips_r", 0, 1.6 * math.sin(a), 1.5 * math.sin(a - .3)); q("spine", .8 * beat(.4), -1.0 * math.sin(a - .3), 0); q("chest", 1.4 * beat(.8), -1.2 * math.sin(a - .5), -1.5 * math.sin(a - .4))
+    q("neck", 1.8 * beat(1.2), 0, 0); q("head", 2.6 * beat(1.6), 1.6 * math.sin(a - .8), 2.5 * math.sin(a - .9))
+    for s, lag in (("L", 1.1), ("R", 1.5)): q("hand." + s, .006 * math.sin(a - lag), 0, .008 * beat(lag)); q("aim." + s, .03 * math.sin(a - lag), .04 * beat(lag + .4), 0)
+    return p
+A.clip("Rest", 64, rest, loop=True)
+
+def arms(u, wave):                                                                   # the right arm carries its gun low beside the hip and hardly moves, the left one swings loosely across the body
+    step, sw = wave(2 * u, .43), wave(u, .045); lag = wave(u, .16); f, b = max(0.0, -sw), max(0.0, sw)       # sw = -1: right leg in front, left hand in front
+    return {"hand.R": (-.350, .060 - .032 * wave(u, .06), 1.070 + .012 * step), "elbow.R": (-.62, 1, .05), "aim.R": (-.12, -.42 + .08 * lag, -.90), "top.R": (-.25, -.88, .45),
+            "hand.L": (.335 - .150 * f - .020 * b, -.040 + .240 * sw, .965 + .100 * f + .055 * b + .010 * step), "elbow.L": (.55 - .25 * b, 1, -.25), "aim.L": (.02 - .30 * f, -.30 - .42 * lag, -.90), "top.L": (.10, -.90, .38)}
+walk, speed = stride(24, turn=-7, arms=arms)
 A.clip("Walk", 24, walk, loop=True, wind=(0, 11, 0))
 print("WALKSPEED", round(speed * Fitted.leg, 4))
 A.clip("Stop", 11, brake())

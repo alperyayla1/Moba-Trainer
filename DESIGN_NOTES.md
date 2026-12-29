@@ -482,14 +482,16 @@ All heroes were redrawn and animated in Blender 4.5: Wayfarer (teal coat, plus a
 |---|---|
 | Wayfarer | Bolt (Q), Wave (W), Shift (E) |
 | Arcanist | Charge (Q held, loop), Beam (Q released), RuneBlast (W), ShockOrb (E) |
-| Armorer | LongShot, Barrage (loop), Shackle, FanFire, Sentry, Swap |
+| Armorer | Rest (loop), LongShot, Barrage (loop), Shackle, FanFire, Sentry, Swap |
 
 **Rules of the animation (`HeroAnimator`):**
 - The hit frame of a clip lands exactly when the windup or cast ends, whatever the attack speed.
 - A cancelled attack drops its clip at once. Moving after the shot cuts the follow-through, so orb-walking looks crisp.
 - An upper body layer keeps an action going while the legs run (Barrage, Charge, right after a shot).
 - Walk speed follows the real ground speed, so the planted foot stays where it is.
-- Running (v51, `run_cycle` in `hero_lib.py`): arms swing against the legs, hips and shoulders turn against each other, the body dips on the landing foot. Every other start begins with the other foot.
+- Armorer walk (v52, `stride` in `hero_lib.py`): he does not jog, he strides. Heel first, the foot rolls over the ball, one foot is always on the ground and both stay close to one line. The body is lowest just after a heel lands and highest just before the next one. The right arm carries its gun low beside the hip and hardly moves, the left one swings loosely across the body.
+- Armorer stances (v52): `Idle` is a low, side-on ready stance. After `restDelay` (2.5 s) without a move or an action he stands up into the `Rest` clip: weight on the right leg, gun hanging down, looking over the left shoulder. Heroes without a `Rest` clip stay in `Idle`.
+- Running (Wayfarer and Arcanist, v51, `run_cycle` in `hero_lib.py`): arms swing against the legs, hips and shoulders turn against each other, the body dips on the landing foot. Every other start begins with the other foot.
 - Weight (v51, looks only): the body swings into a new direction within about 0.1 s, banks into turns, leans into a start and back when it stops, and a `Stop` clip settles the stand. The motor still turns and moves at once, so controls and hit tests are unchanged. Values: `turnTime`, `leanAngle`, `bankAngle` in `HeroAnimator`.
 - Coat tails, straps, robe, scarf, hair and beard are simulated in Blender and baked into the clips.
 

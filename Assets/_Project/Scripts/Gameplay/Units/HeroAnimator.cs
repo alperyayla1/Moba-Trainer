@@ -29,6 +29,8 @@ namespace MobaTrainer.Gameplay
         public float walkClipSpeed = 3f;
         [Tooltip("Length of the Walk clip in seconds. Every other start begins with the other foot.")]
         public float walkLength = 0.8f;
+        [Tooltip("Seconds in the ready stance (Idle) before the body relaxes into the Rest clip, if there is one.")]
+        public float restDelay = 2.5f;
 
         [Header("Weight (looks only)")]
         [Tooltip("Seconds the body needs to swing into a new direction.")]
@@ -53,12 +55,12 @@ namespace MobaTrainer.Gameplay
         private string baseState = "";
 
         private Quaternion baseRotation;
-        private float viewYaw, yawVelocity, slowSpeed, lean, bank, settle;
+        private float viewYaw, yawVelocity, slowSpeed, lean, bank, settle, still;
         private bool otherFoot;
 
         /// <summary>The attack, skill, blink or hit clip playing now, or null (idle / walking).</summary>
         public string CurrentAction => action?.name;
-        /// <summary>State of the whole-body layer: Idle, Walk or the current action.</summary>
+        /// <summary>State of the whole-body layer: Idle, Rest, Walk, Stop or the current action.</summary>
         public string BaseState => baseState;
         public float ActionTime => time;
 
@@ -78,7 +80,7 @@ namespace MobaTrainer.Gameplay
             action = null;
             baseState = "";
             wasWindup = dead = false;
-            yawVelocity = slowSpeed = lean = bank = settle = 0f;
+            yawVelocity = slowSpeed = lean = bank = settle = still = 0f;
             if (transform.parent != null) viewYaw = transform.parent.eulerAngles.y;
             if (abilities != null) abilities.AbilityCast += OnAbilityCast;
             if (attack != null) attack.AttackCommitted += OnAttackCommitted;
@@ -172,6 +174,7 @@ namespace MobaTrainer.Gameplay
 
             UpdateAction(dt, moving);
 
+            still = action == null && !moving && (baseState == "Idle" || baseState == "Rest") ? still + dt : 0f;
             if (action != null && !moving) Base(action.name, 0.06f, time);
             else if (moving)
             {
@@ -185,6 +188,7 @@ namespace MobaTrainer.Gameplay
                 Base("Stop", 0.09f, 0f);
             }
             else if (baseState == "Stop" && settle > 0.05f) settle -= dt;
+            else if (still > restDelay && Find("Rest") != null) Base("Rest", 0.55f, 0f);    // nothing going on: relax
             else Base("Idle", 0.2f, 0f);
             animator.SetFloat(WalkSpeed, Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.55f, 2.4f));
             Upper(action != null && moving ? 1f : 0f, dt);

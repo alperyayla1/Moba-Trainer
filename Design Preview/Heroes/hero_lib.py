@@ -722,6 +722,40 @@ def run_cycle(n, front=.29, back=.43, stance=.37, lift=.30, lean=12, bounce=.032
     return pose, g / (n / FPS)
 
 
+def stride(n, front=.385, back=.636, stance=.56, width=.052, lean=13, sink=.080, bounce=.044, sway=.026, twist=9, drop=5, turn=0, arms=None, base=BASE):
+    """A long, loose walking stride: heel first, the foot rolls over the ball, one foot always on the ground, feet close to one line.
+    The body sinks onto the front leg, rises over it and is highest just before the next heel lands; chest, shoulders and arms follow a moment later.
+    u = 0: the left heel lands. arms(u, wave): hands for that moment, wave(k * u, lag) = cosine. Returns pose(frame) and the ground speed."""
+    g = (front + back) / stance; st = stance
+    ball, ang = math.hypot(.150, .070), math.atan2(.070, .150)                           # ankle over the ball of the foot
+    roll = track([(0, -24), (.035, -13), (.085, 0), (.20, 0), (st * .50, 3), (st * .70, 18), (st * .86, 39), (st, 60), (st + .07, 70), (st + .15, 60), (st + .22, 34), (st + .29, 6), (st + .35, -17)])
+    lift = track([(st, 0), (st + .06, .060), (st + .13, .112), (st + .20, .080), (st + .27, .034), (st + .34, .012), (1, 0), (st + .5, 0)])
+    def planted(u, pitch):                                                               # where the ankle is while heel, sole or ball is on the ground
+        y = -front + g * u; a = math.radians(pitch)
+        return (y + .10 * math.sin(-a) * .8, .10 * math.cos(a) + .045 * math.sin(-a)) if pitch < 0 else (y - (ball * math.cos(ang) - ball * math.cos(ang + a)), .030 + ball * math.sin(ang + a))
+    y1, z1 = planted(st, 60); y0, z0 = planted(0, -24)
+    def foot(u):
+        u %= 1.0; pitch = roll(u)[0]
+        if u <= st: y, z = planted(u, pitch); return y, z, pitch, 0.0
+        t = (u - st) / (1 - st); h = 1 - st; m = g * h                                   # swing: leaves and lands with the speed of the ground, so nothing jerks
+        y = (2 * t ** 3 - 3 * t * t + 1) * y1 + (t ** 3 - 2 * t * t + t) * m * .55 + (3 * t * t - 2 * t ** 3) * y0 + (t ** 3 - t * t) * m * .75
+        return y, z1 + (z0 - z1) * smooth(t) + lift(u)[0], pitch, math.sin(math.pi * t)
+    wave = lambda x, lag=0.0: math.cos(2 * math.pi * (x - lag))
+    def pose(f):
+        u = f / n; p = dict(base); low = .10                                             # u of the lowest moment
+        for side, off, sg in (("L", 0, 1), ("R", .5, -1)):
+            y, z, pitch, sw = foot(u + off); p["foot." + side] = (sg * (width + .030 * sw), y - .02, z); p["foot_r." + side] = (pitch, 0, sg * (7 - 3 * sw)); p["knee." + side] = (sg * .10, -1, 0)
+        p["hips"] = (sway * wave(u, .21), -.015 - .012 * wave(2 * u, low + .20), -sink - bounce * (wave(2 * u, 2 * low) + .12 * wave(4 * u, 4 * low)))
+        hy, hr = -twist * wave(u, .01), -drop * wave(u, .17); cy, cr = twist * .95 * wave(u, .075) + turn, drop * .55 * wave(u, .235); nod = wave(2 * u, 2 * low + .13)
+        p["hips_r"] = (lean * .30 + 1.6 * wave(2 * u, 2 * low + .04), hr, hy + turn * .35)
+        p["spine"] = (lean * .34 + 1.1 * nod, (cr - hr) * .5, (cy - hy - turn * .35) * .45); p["chest"] = (lean * .36 + 1.6 * wave(2 * u, 2 * low + .19), (cr - hr) * .5, (cy - hy - turn * .35) * .55)
+        p["neck"] = (lean * .10 - 1.0 * nod, -cr * .5, -cy * .52); p["head"] = (-lean * .62 - 1.7 * wave(2 * u, 2 * low + .27), -cr * .3 + 1.4 * wave(u, .30), -cy * .44)
+        for side, sg in (("L", 1), ("R", -1)): p["clav." + side] = (0, sg * (1.0 + 3.0 * wave(2 * u, 2 * low + .15)), 4.5 * wave(u, .10))
+        if arms: p.update(arms(u, wave))
+        return p
+    return pose, g / (n / FPS)
+
+
 def brake(base=BASE):
     """Coming to a halt out of a run: the weight falls back onto the heels, rocks forward once and settles into the stand."""
     add = lambda k, *d: tuple(a + b for a, b in zip(base[k], d))

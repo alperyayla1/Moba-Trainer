@@ -25,7 +25,7 @@ namespace MobaTrainer.EditorTools
             { "Bolt", 7 }, { "Wave", 8 }, { "Shift", 7 }, { "Beam", 16 }, { "RuneBlast", 8 }, { "ShockOrb", 8 },
         };
 
-        private static bool IsLoop(string clip) => clip == "Idle" || clip == "Walk" || clip == "Barrage" || clip == "Charge";
+        private static bool IsLoop(string clip) => clip == "Idle" || clip == "Rest" || clip == "Walk" || clip == "Barrage" || clip == "Charge";
 
         private static ModelImporter ImportModel(string path, bool animated)
         {
@@ -182,8 +182,8 @@ namespace MobaTrainer.EditorTools
                 AnimatorStateMachine sm = ctrl.layers[layer].stateMachine;
                 foreach (KeyValuePair<string, AnimationClip> c in clips)
                 {
-                    bool action = c.Key != "Idle" && c.Key != "Walk";
-                    if (layer == 1 && c.Key == "Walk") continue;
+                    bool action = c.Key != "Idle" && c.Key != "Rest" && c.Key != "Walk";
+                    if (layer == 1 && (c.Key == "Walk" || c.Key == "Rest")) continue;
                     AnimatorState s = sm.AddState(c.Key);
                     s.motion = c.Value;
                     if (action || c.Key == "Walk")
