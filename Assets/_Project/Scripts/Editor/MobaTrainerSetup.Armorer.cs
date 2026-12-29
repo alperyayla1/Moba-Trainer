@@ -23,7 +23,7 @@ namespace MobaTrainer.EditorTools
 
         // ------------------------------------------------------------------ ability data
 
-        /// <summary>Cooldowns are the level 3 reference values x0.4, shortened for drills like the other kits; the swap keeps its real 0.8 s.</summary>
+        /// <summary>Cooldowns are shortened for drills like the other kits; the swap keeps its real 0.8 s.</summary>
         private static AbilityDefinition ArmorerAbility(string file, string name, AbilityShape shape, float cast, float cooldown, float range, float size,
             float speed, float damage, float survivorAD, string sound, bool selfCast = false, System.Action<AbilityDefinition> more = null)
         {
@@ -41,13 +41,13 @@ namespace MobaTrainer.EditorTools
 
         private static AbilityDefinition[] BuildArmorerSkills() => new[]
         {
-            ArmorerAbility("A_Q_Longsight", "Long Shot", AbilityShape.LinearSkillshot, 0.4f, 4f, 14.5f, 1.2f, 18.5f, 95f, 0.9f, "arm_longsight", false,
+            ArmorerAbility("A_Q_Longsight", "Long Shot", AbilityShape.LinearSkillshot, 0.4f, 3.3f, 14.5f, 1.2f, 18.5f, 150f, 0.9f, "arm_longsight", false,
                 a => a.projectileColor = ArsenalData.Colors[(int)ArsenalWeapon.Longsight]),
-            ArmorerAbility("A_Q_Leech", "Barrage", AbilityShape.Barrage, 0f, 4f, ArsenalData.BarrageRange, 0f, 0f, 0f, 0.12f, "arm_leech", true),
-            ArmorerAbility("A_Q_Anchor", "Shackle", AbilityShape.Shackle, 0.3f, 4.7f, 0f, 0f, 0f, 65f, 0.35f, "arm_anchor", true),
-            ArmorerAbility("A_Q_Cinder", "Fan Fire", AbilityShape.ConeVolley, 0.4f, 3f, 6.5f, 0f, 0f, 35f, 0.5f, "arm_cinder", false,
+            ArmorerAbility("A_Q_Leech", "Barrage", AbilityShape.Barrage, 0f, 3.6f, ArsenalData.BarrageRange, 0f, 0f, 0f, 0.2f, "arm_leech", true),
+            ArmorerAbility("A_Q_Anchor", "Shackle", AbilityShape.Shackle, 0.3f, 4f, 0f, 0f, 0f, 140f, 0.45f, "arm_anchor", true),
+            ArmorerAbility("A_Q_Cinder", "Fan Fire", AbilityShape.ConeVolley, 0.4f, 3f, 6.5f, 0f, 0f, 90f, 0.5f, "arm_cinder", false,
                 a => { a.coneAngle = 40f; a.castFromStart = true; }),
-            ArmorerAbility("A_Q_Halo", "Sentry", AbilityShape.Sentry, 0.25f, 3.4f, 4.75f, 0.5f, 0f, 50f, 0.35f, "arm_halo"),
+            ArmorerAbility("A_Q_Halo", "Sentry", AbilityShape.Sentry, 0.25f, 3.4f, 4.75f, 0.5f, 0f, 60f, 0.35f, "arm_halo"),
         };
 
         // ------------------------------------------------------------------ model
@@ -62,7 +62,7 @@ namespace MobaTrainer.EditorTools
         private static ArmorerBuild BuildArmorer(Transform parent, Transform world)
         {
             var build = new ArmorerBuild { main = new GameObject[0], off = new GameObject[0], sentries = new Transform[0] };
-            build.body = BuildBlenderHero(parent, "Armorer", ArmorerWalkSpeed, new[] { "LongShot" }, null, ArmorerSize);
+            build.body = BuildBlenderHero(parent, "Armorer", ArmorerWalkSpeed, new[] { "LongShot" }, ArmorerSize);
             string dir = HeroArtDir + "Armorer/";
             var gear = ImportModel(dir + "ArmorerWeapons.fbx", false) != null ? AssetDatabase.LoadAssetAtPath<GameObject>(dir + "ArmorerWeapons.fbx") : null;
             if (build.body == null || gear == null)

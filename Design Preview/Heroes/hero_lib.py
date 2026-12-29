@@ -644,7 +644,7 @@ class Animator:
                             if out is not None:                                       # legs push the cloth outwards, never through it
                                 for c0, c1, rad in legs:
                                     ax = c1 - c0; al = ax.length; ax = ax / al
-                                    for w in (1.0, .5):
+                                    for w in ch.get("probe", (1.0, .5)):
                                         q = head.lerp(pos, w); d = q - c0 - ax * min(al, max(0.0, (q - c0).dot(ax)))
                                         dep = d.dot(out); lat = (d - out * dep).length / (rad * ch.get("reach", 1.75))
                                         if lat < 1 and dep < rad * math.sqrt(1 - lat * lat):

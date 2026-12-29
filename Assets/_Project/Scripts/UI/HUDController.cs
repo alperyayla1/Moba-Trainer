@@ -73,6 +73,18 @@ namespace MobaTrainer.UI
             lastLocked = !cam.Locked;
         }
 
+        public Camera ArenaCamera => cameraController != null ? cameraController.GetComponent<Camera>() : null;
+
+        /// <summary>Hides everything that belongs to the hero (ability bar, weapons, camera lock) in the aim drills.</summary>
+        public void SetHeroBar(bool on)
+        {
+            if (abilityBar != null) abilityBar.gameObject.SetActive(on);
+            if (cameraIcon != null) cameraIcon.gameObject.SetActive(on);
+            if (cameraText != null) cameraText.gameObject.SetActive(on);
+            ArsenalHud arsenal = GetComponentInChildren<ArsenalHud>(true);
+            if (arsenal != null) arsenal.gameObject.SetActive(on);
+        }
+
         /// <summary>Big centred text (countdown "3 2 1"); empty hides it.</summary>
         public void SetCenterText(string text)
         {

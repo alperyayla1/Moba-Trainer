@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MobaTrainer.Core;
+using MobaTrainer.Localization;
 using MobaTrainer.Persistence;
 using TMPro;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace MobaTrainer.UI
     /// <summary>
     /// Mode select. Main modes (Mixed, Minimap, Extreme Survivor) hang as tall cloth banners with a
     /// medallion icon; the practice modes (Practice Tool, Skillshot, Dodge) are small chamfered plates
-    /// underneath. Levels are a row of diamonds: red = selected, white = unlocked, outline = locked.
+    /// underneath; the last plate opens a page with the aim drills. Levels are a row of diamonds: red = selected, white = unlocked, outline = locked.
     /// Pick a level by clicking a diamond, the ‹ › arrows, or the mouse wheel over the card.
     /// </summary>
     public class DrillsPanel : UIPanel
@@ -24,6 +25,8 @@ namespace MobaTrainer.UI
             public bool featured;
             public Action onSelect;
             public string levelId;                      // drills with levels (null = none)
+            public string description;                  // aim drills
+            public TextMeshProUGUI best;
             public readonly List<Image> pips = new List<Image>();
             public RectTransform body;                  // moves up on hover
             public Image trim, ring;
@@ -40,12 +43,15 @@ namespace MobaTrainer.UI
 
         [Header("Cards")]
         public Vector2 cardSize = new Vector2(250f, 366f);       // banner
-        public Vector2 smallCardSize = new Vector2(236f, 66f);   // plate
+        public Vector2 smallCardSize = new Vector2(222f, 66f);   // plate
+        public Vector2 aimRowSize = new Vector2(880f, 84f);
         public float gap = 46f;
 
         public event Action BackRequested;
 
         private readonly List<Drill> drills = new List<Drill>();
+        private readonly List<Drill> aimDrills = new List<Drill>();
+        private RectTransform mainPage, aimPage, page;  // page = where the next card is built
         private bool built;
 
         private static readonly Color BannerCloth = Palette.Hex(0x1C1517);
@@ -58,10 +64,36 @@ namespace MobaTrainer.UI
             built = false;
         }
 
+        public void AddAimDrill(string name, string description, Action onSelect, string levelId)
+        {
+            aimDrills.Add(new Drill { name = name, description = description, available = true, onSelect = onSelect, levelId = levelId });
+            built = false;
+        }
+
+        public void OpenAim() => ShowPage(true);
+
+        /// <summary>Back from the aim page to the modes; false when it wasn't open.</summary>
+        public bool CloseAim()
+        {
+            if (aimPage == null || !aimPage.gameObject.activeSelf) return false;
+            ShowPage(false);
+            return true;
+        }
+
+        private void ShowPage(bool aim)
+        {
+            mainPage.gameObject.SetActive(!aim);
+            aimPage.gameObject.SetActive(aim);
+            foreach (Drill d in drills) d.hovered = false;       // the plate under the cursor just went away
+            foreach (Drill d in aimDrills) d.hovered = false;
+            RefreshLevels();
+        }
+
         /// <summary>Updates the level diamonds (after a run unlocked a level).</summary>
         public void RefreshLevels()
         {
             foreach (Drill d in drills) UpdateLevel(d);
+            foreach (Drill d in aimDrills) UpdateLevel(d);
         }
 
         private void UpdateLevel(Drill d)
@@ -78,6 +110,9 @@ namespace MobaTrainer.UI
                 p.color = level == lv ? Palette.Accent : unlocked ? Palette.Text.WithAlpha(0.8f) : Palette.Text.WithAlpha(0.22f);
                 p.rectTransform.localScale = Vector3.one * (level == lv ? 1.35f : 1f);
             }
+            if (d.best == null) return;
+            int best = StatsStore.Best(d.levelId, lv);
+            d.best.text = best >= 0 ? $"{Loc.T("Best")}  {best:N0}" : string.Empty;
         }
 
         private Sprite Diamond => theme.diamond != null ? theme.diamond : theme.white;
@@ -103,7 +138,7 @@ namespace MobaTrainer.UI
         {
             if (built)
             {
-                RefreshLevels();
+                ShowPage(false);
                 return;
             }
             built = true;
@@ -111,6 +146,8 @@ namespace MobaTrainer.UI
             if (gl != null) gl.enabled = false;                   // cards are placed by hand
             for (int i = grid.childCount - 1; i >= 0; i--) Destroy(grid.GetChild(i).gameObject);
 
+            endlessRoot = null;
+            mainPage = page = UIFactory.Stretch(UIFactory.Rect("Modes", grid));
             var featured = drills.FindAll(d => d.featured);
             var practice = drills.FindAll(d => !d.featured);
             const float bannerY = 80f;
@@ -118,17 +155,31 @@ namespace MobaTrainer.UI
             float fw = featured.Count * cardSize.x + (featured.Count - 1) * gap;
             for (int i = 0; i < featured.Count; i++)
                 BuildBanner(featured[i], new Vector2(-fw * 0.5f + cardSize.x * 0.5f + i * (cardSize.x + gap), bannerY));
-            float pg = 18f;
+            float pg = 16f;
             float pw = practice.Count * smallCardSize.x + (practice.Count - 1) * pg;
             for (int i = 0; i < practice.Count; i++)
                 BuildPlate(practice[i], new Vector2(-pw * 0.5f + smallCardSize.x * 0.5f + i * (smallCardSize.x + pg), plateY));
             BuildEndlessToggle(fw, bannerY);
+
+            aimPage = page = UIFactory.Stretch(UIFactory.Rect("Aim", grid));
+            TextMeshProUGUI head = UIFactory.Text(theme, aimPage, "Title", "AIM", 34f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Heading);
+            head.characterSpacing = 10f;
+            float step = aimRowSize.y + 14f, top = step * (aimDrills.Count - 1) * 0.5f + 30f;
+            UIFactory.Place(head.rectTransform, UIFactory.Center, UIFactory.Center, new Vector2(0f, top + 96f), new Vector2(400f, 48f));
+            for (int i = 0; i < aimDrills.Count; i++) BuildAimRow(aimDrills[i], new Vector2(0f, top - i * step));
+            ShowPage(false);
         }
 
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            foreach (Drill d in drills)
+            Animate(drills, dt);
+            Animate(aimDrills, dt);
+        }
+
+        private static void Animate(List<Drill> cards, float dt)
+        {
+            foreach (Drill d in cards)
             {
                 if (d.body == null) continue;
                 float target = d.hovered && d.available ? 1f : 0f;
@@ -144,7 +195,7 @@ namespace MobaTrainer.UI
         private void BuildEndlessToggle(float rowWidth, float bannerY)
         {
             if (endlessChanged == null || endlessRoot != null) return;
-            endlessRoot = UIFactory.Rect("Endless", grid);
+            endlessRoot = UIFactory.Rect("Endless", page);
             UIFactory.Place(endlessRoot, new Vector2(0.5f, 0.5f), new Vector2(1f, 0f), new Vector2(rowWidth * 0.5f + 10f, bannerY + cardSize.y * 0.5f + 22f), new Vector2(360f, 28f));
             TextMeshProUGUI label = UIFactory.Text(theme, endlessRoot, "Label", "ENDLESS", theme.sizeCaption, Palette.TextMuted, TextAlignmentOptions.Right, TextWeight.Heading);
             label.characterSpacing = 8f;
@@ -161,7 +212,7 @@ namespace MobaTrainer.UI
 
         private Button MakeHit(Drill d, string name, Vector2 pos, Vector2 size)
         {
-            RectTransform root = UIFactory.Rect(name, grid);
+            RectTransform root = UIFactory.Rect(name, page);
             UIFactory.Place(root, UIFactory.Center, UIFactory.Center, pos, size);
             Image hit = UIFactory.Image(root, "Hit", new Color(0f, 0f, 0f, 0f), theme.white, true);
             UIFactory.Stretch(hit.rectTransform);
@@ -199,7 +250,7 @@ namespace MobaTrainer.UI
         /// <summary>Row of clickable diamonds, one per level.</summary>
         private void BuildDiamonds(Drill d, Transform parent, Vector2 center, float size, float spacing)
         {
-            int count = DrillProgress.MaxLevel;
+            int count = DrillProgress.LevelCount(d.levelId);
             for (int i = 0; i < count; i++)
             {
                 int level = i + 1;
@@ -321,6 +372,31 @@ namespace MobaTrainer.UI
             name.fontSizeMin = 10f;
             UIFactory.Place(name.rectTransform, UIFactory.Center, UIFactory.Center, new Vector2(22f, levels ? 9f : 0f), new Vector2(size.x - 100f, 22f));
             if (levels) BuildDiamonds(d, body, new Vector2(-size.x * 0.5f + 62f + 3.5f * 13f, -12f), 7f, 13f);
+        }
+
+        // ------------------------------------------------------------------ aim page
+
+        private void BuildAimRow(Drill d, Vector2 pos)
+        {
+            Vector2 size = aimRowSize;
+            MakeHit(d, "Drill_" + d.name, pos, size);
+            Transform body = d.body;
+            Layer(body, "Plate", theme.plaqueFill, Palette.Hex(0x141012, 0.94f), Vector2.zero, size, true);
+            d.trim = Layer(body, "Trim", theme.plaqueTrim, Palette.BorderStrong, Vector2.zero, size, true);
+
+            float left = -size.x * 0.5f + 34f;
+            TextMeshProUGUI name = UIFactory.Text(theme, body, "Name", d.name, 24f, Palette.Text, TextAlignmentOptions.Left, TextWeight.Heading);
+            UIFactory.Place(name.rectTransform, UIFactory.Center, new Vector2(0f, 0.5f), new Vector2(left, 15f), new Vector2(520f, 32f));
+            TextMeshProUGUI text = UIFactory.Text(theme, body, "Text", d.description, 16f, Palette.TextMuted, TextAlignmentOptions.Left);
+            UIFactory.FitText(text, 11f);
+            UIFactory.Place(text.rectTransform, UIFactory.Center, new Vector2(0f, 0.5f), new Vector2(left, -16f), new Vector2(540f, 26f));
+
+            float right = size.x * 0.5f - 138f;
+            BuildDiamonds(d, body, new Vector2(right, 12f), 11f, 20f);
+            d.best = UIFactory.Text(theme, body, "Best", "", 16f, Palette.TextMuted, TextAlignmentOptions.Center);
+            Localizer.Exclude(d.best);
+            UIFactory.Place(d.best.rectTransform, UIFactory.Center, UIFactory.Center, new Vector2(right, -18f), new Vector2(220f, 24f));
+            UpdateLevel(d);
         }
     }
 }

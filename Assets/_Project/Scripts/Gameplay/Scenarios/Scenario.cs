@@ -52,6 +52,8 @@ namespace MobaTrainer.Gameplay
         public abstract string Title { get; }
         /// <summary>False for drills that only use mouse/keys on UI (the hero stays idle, OS cursor visible).</summary>
         public virtual bool UsesPlayerControl => true;
+        /// <summary>True for first-person aim drills: the cursor is locked and hidden and the mouse turns the view.</summary>
+        public virtual bool MouseLook => false;
 
         public bool Running { get; private set; }
         /// <summary>0→1 over the run (endless: over the first 60 s), used for difficulty ramps.</summary>
@@ -129,7 +131,7 @@ namespace MobaTrainer.Gameplay
             Completed?.Invoke(this, record);
         }
 
-        private void Update()
+        protected virtual void Update()
         {
             if (!Running) return;
             elapsed += Time.deltaTime;

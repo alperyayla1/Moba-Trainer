@@ -147,7 +147,7 @@ namespace MobaTrainer.Gameplay
             // 2) Attack-move: arm and wait for left-click, or (setting) fire instantly at the cursor.
             if (input.Pressed(GameAction.AttackMove))
             {
-                if (SettingsManager.Current.attackMoveOnKeyPress && !Abilities.IsAiming)
+                if (SettingsManager.Current.AttackMoveOnKeyPress && !Abilities.IsAiming)
                 {
                     AttackMoveArmed = false;
                     IssueAttackMove();
@@ -257,7 +257,7 @@ namespace MobaTrainer.Gameplay
         {
             CastIndicator ind = Abilities.indicator;
             if (ind == null) return;
-            if (AttackMoveArmed && SettingsManager.Current.showRangeOnAttackMove)
+            if (AttackMoveArmed && SettingsManager.Current.ShowRangeOnAttackMove)
                 ind.ShowAttackRange(Unit.Position, Attack.CurrentRange + Unit.radius);
             else
                 ind.HideAttackRange();

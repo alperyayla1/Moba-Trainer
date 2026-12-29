@@ -593,7 +593,7 @@ namespace MobaTrainer.ExtremeSurvivor
         private void AttackLandedHandler(Unit target, float dealt)
         {
             if (!Running || items == null) return;
-            items.OnAttackHit(target, dealt);
+            items.OnAttackHit(target, dealt, PlayerSkillSystem.Instance.OnHitPower);
         }
 
         protected override void OnAbilityCast(int slot, AbilityDefinition ability, Vector3 point)

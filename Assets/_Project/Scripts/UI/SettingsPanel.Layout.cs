@@ -140,9 +140,9 @@ namespace MobaTrainer.UI
 
         private void Update()
         {
-            if (languageDirty)
+            if (rebuildDirty)
             {
-                languageDirty = false;
+                rebuildDirty = false;
                 Rebuild();
             }
 
@@ -233,7 +233,8 @@ namespace MobaTrainer.UI
 
         // ------------------------------------------------------------------ sections and rows
 
-        private void Section(string sectionTitle)
+        /// <param name="whose">Small grey text behind the title: the champion these settings are for.</param>
+        private void Section(string sectionTitle, string whose = null)
         {
             var s = new SectionView { title = sectionTitle, category = building };
             s.root = UIFactory.Rect("Section_" + sectionTitle, content);
@@ -246,6 +247,7 @@ namespace MobaTrainer.UI
 
             string text = Loc.T(sectionTitle);
             if (Searching && s.category.ToString() != sectionTitle) text += $"   <size=62%><color=#6E6E78>{Loc.T(s.category.ToString())}</color></size>";
+            if (whose != null) text += $"   <size=62%><color=#6E6E78>{Loc.T(whose)}</color></size>";
             TextMeshProUGUI head = UIFactory.Text(theme, s.root, "Title", text, 28f, Palette.Text, TextAlignmentOptions.Left, TextWeight.Heading);
             UIFactory.Layout(head, 46f);
 

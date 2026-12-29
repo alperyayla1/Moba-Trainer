@@ -22,6 +22,8 @@ namespace MobaTrainer.Gameplay
             public AbilityDefinition q, w, e;
             [Tooltip("Uses the five-weapon ArsenalKit (Armorer).")]
             public bool arsenal;
+            [Tooltip("Soft sound of a basic attack (clip in Resources/SFX); empty = none, or played by the kit.")]
+            public string attackSound = "";
             [Tooltip("Height of the health bar above the ground (higher for a taller model).")]
             public float healthBarHeight = 2.95f;
 

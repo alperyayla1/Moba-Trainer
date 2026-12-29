@@ -11,11 +11,14 @@ namespace MobaTrainer.Gameplay
     /// Scale: 1 unit = 100 MOBA units. Level-scaled reference values use the level 3 step (second rank), the
     /// same stage as the other heroes' kits. The drills run at 2x attack speed, which counts as +100% bonus
     /// attack speed wherever a rule scales with it (barrage shots, disc return, sentry rate).
+    /// Damage is tuned so that a full rotation on one target does about as much as the Wayfarer's.
     /// </summary>
     public static class ArsenalData
     {
         public const int Count = 5;
 
+        /// <summary>Soft sound of each weapon's basic attack (Resources/SFX).</summary>
+        public static readonly string[] AttackSounds = { "atk_longsight", "atk_leech", "atk_anchor", "atk_cinder", "atk_halo" };
         public static readonly string[] Names = { "Longsight", "Leech", "Anchor", "Cinder", "Halo" };
         public static readonly Color[] Colors =
         {
@@ -35,9 +38,9 @@ namespace MobaTrainer.Gameplay
         public static readonly float[] ShotSpeed = { 30f, 0f, 15f, 17f, 0f };   // 0: instant / disc
         public const float LongsightBonusRange = 1f;
 
-        public const float MarkDuration = 4.5f, MarkBonus = 15f, MarkRange = 18f, MarkShotSpeed = 45f;
+        public const float MarkDuration = 4.5f, MarkBonus = 30f, MarkRange = 18f, MarkShotSpeed = 45f;
 
-        public const float LeechHealAttack = 0.027f, LeechHealSkill = 0.068f, LeechShieldBase = 25f, LeechShieldMaxHp = 0.06f, LeechShieldTime = 30f;
+        public const float LeechHealAttack = 0.08f, LeechHealSkill = 0.20f, LeechShieldBase = 25f, LeechShieldMaxHp = 0.06f, LeechShieldTime = 30f;
 
         public const float AnchorSlow = 0.30f, AnchorSlowEnd = 0.15f, AnchorSlowTime = 2.5f, AnchorSlowDecay = 0.7f;
 
@@ -55,7 +58,9 @@ namespace MobaTrainer.Gameplay
         };
 
         // --- skills -------------------------------------------------------------
-        public const float BarrageTime = 1.75f, BarrageMoveSpeed = 1.25f, BarrageRange = 5.5f, BarrageOrderRange = 4.1f, BarrageDamage = 0.235f;
+        public const float BarrageTime = 1.75f, BarrageMoveSpeed = 1.25f, BarrageRange = 5.5f, BarrageOrderRange = 4.1f, BarrageDamage = 0.45f;
+        /// <summary>Barrage shots trigger on-hit effects (items) at this strength.</summary>
+        public const float BarrageOnHit = 0.25f;
         public const int BarrageShots = 6, BarrageShotsPerBonusAS = 2;
         public const float ShackleTime = 1f;
         public const float VolleyDelay = 0.25f;

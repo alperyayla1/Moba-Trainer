@@ -246,7 +246,14 @@ namespace MobaTrainer.Gameplay
         }
 
         // Hits that ArsenalKit resolves itself, reported through the same events as everything else.
-        public void NotifyAttackLanded(Unit target, float dealt) => AttackLanded?.Invoke(target, dealt);
+        public void NotifyAttackLanded(Unit target, float dealt, float onHitPower = 1f)
+        {
+            OnHitPower = onHitPower;
+            AttackLanded?.Invoke(target, dealt);
+            OnHitPower = 1f;
+        }
+        /// <summary>Strength of on-hit effects for the attack being reported by <see cref="AttackLanded"/> (skills that attack may use less than 1).</summary>
+        public float OnHitPower { get; private set; } = 1f;
         public void NotifyAbilityHit(AbilityDefinition ability, Unit target, float baseDamage) => AbilityHit?.Invoke(ability, target, baseDamage);
         public void NotifyResolved(AbilityDefinition ability, Unit hitOrNull) => SkillshotResolved?.Invoke(ability, hitOrNull);
 

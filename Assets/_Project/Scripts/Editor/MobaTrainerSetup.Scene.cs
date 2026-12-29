@@ -310,6 +310,21 @@ namespace MobaTrainer.EditorTools
             var minimapDrill = Drill<MinimapScenario>("MinimapDrill");
             var extremeDrill = Drill<MobaTrainer.ExtremeSurvivor.ExtremeSurvivorScenario>("ExtremeSurvivorDrill");
 
+            Material aimTarget = MakeMaterial("AimTarget", FindShader("Universal Render Pipeline/Lit"));
+            aimTarget.SetFloat("_Smoothness", 0.35f);
+            EditorUtility.SetDirty(aimTarget);
+            Material aimGrid = MakeMaterial("AimGrid", FindShader("Universal Render Pipeline/Unlit"));
+            aimGrid.SetColor("_BaseColor", new Color(0.24f, 0.22f, 0.26f));
+            EditorUtility.SetDirty(aimGrid);
+            var aimDrills = new AimScenario[5];
+            for (int i = 0; i < aimDrills.Length; i++)
+            {
+                aimDrills[i] = Drill<AimScenario>("Aim" + (AimKind)i);
+                aimDrills[i].kind = (AimKind)i;
+                aimDrills[i].targetMaterial = aimTarget;
+                aimDrills[i].lineMaterial = aimGrid;
+            }
+
             camCtrl.target = player.transform;
 
             // UI ----------------------------------------------------------------------
@@ -354,6 +369,8 @@ namespace MobaTrainer.EditorTools
             extremeDrill.map = survivalMap;
             extremeDrill.config = MobaTrainer.ExtremeSurvivor.EditorTools.SurvivorAssets.EnsureConfig();
             minimapDrill.hud = hud;
+            flow.aim = aimDrills;
+            foreach (AimScenario a in aimDrills) a.hud = hud;
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -438,10 +455,9 @@ namespace MobaTrainer.EditorTools
             // The number is the ground speed of the Walk clip, printed by the Blender script (WALKSPEED).
             string[] wayfarerClips = { "Bolt", "Wave", "Shift" };
             CharacterBuild hero = BuildBlenderHero(visual.transform, "Wayfarer", 3.2344f, wayfarerClips) ?? BuildAnimeHero(visual.transform) ?? BuildCharacter(visual.transform, PlayerLook, false);
-            CharacterBuild heroBlue = BuildBlenderHero(visual.transform, "Wayfarer", 3.2344f, wayfarerClips, "WayfarerBlue") ?? hero;
             CharacterBuild mage = BuildBlenderHero(visual.transform, "Arcanist", 2.6122f, new[] { "Beam", "RuneBlast", "ShockOrb" }) ?? BuildMageCharacter(visual.transform, false);
             ArmorerBuild armorer = BuildArmorer(visual.transform, parent);
-            foreach (CharacterBuild other in new[] { heroBlue, mage, armorer.body }) if (other != hero) other.model.gameObject.SetActive(false);
+            foreach (CharacterBuild other in new[] { mage, armorer.body }) if (other != hero) other.model.gameObject.SetActive(false);
 
             NewFlat("Shadow", go.transform, m.transparent, ProceduralFlatMesh.Shape.Disc, 0.6f, new Color(0f, 0f, 0f, 0.35f));
             NewFlat("SelectionRing", go.transform, m.transparent, ProceduralFlatMesh.Shape.Ring, 0.7f, Palette.Hex(0x5BD14E, 0.85f), 0.06f, 1f, 0f, 0.02f);
@@ -486,18 +502,17 @@ namespace MobaTrainer.EditorTools
             roster.heroes = new[]
             {
                 // Order matches Settings > Game > Champion (SettingsPanel.HeroLabels).
-                new HeroRoster.Hero { displayName = "Wayfarer", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
-                new HeroRoster.Hero { displayName = "Wayfarer (blue)", model = heroBlue.model.gameObject, flashRenderers = heroBlue.flashRenderers, q = a.q, w = a.w, e = a.e },
+                new HeroRoster.Hero { displayName = "Wayfarer", attackSound = "atk_wayfarer", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
                 // Arcanist base stats from the reference mage, converted with the Wayfarer's own ratios
                 // (Wayfarer = reference marksman: 600 HP, 325 MS, 550 range, 0.625 AS, 60 AD -> 600 / 3.25 /
                 // 5.5 / 1.25 (2x for drills) / 40). Mage: 575 HP, 340 MS, 525 range, 0.658 AS, 20% windup, 55 AD.
                 new HeroRoster.Hero
                 {
-                    displayName = "Arcanist", model = mage.model.gameObject, flashRenderers = mage.flashRenderers, q = a.mageQ, w = a.mageW, e = a.mageE,
+                    displayName = "Arcanist", attackSound = "atk_arcanist", model = mage.model.gameObject, flashRenderers = mage.flashRenderers, q = a.mageQ, w = a.mageW, e = a.mageE,
                     maxHealth = 575f, moveSpeed = 3.40f, attackRange = 5.25f, attacksPerSecond = 0.658f * 2f, windupFraction = 0.20f,
                     attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
                 },
-                // Armorer: 600 HP, 325 MS, 550 range, 0.665 AS, 15.333% windup, 55 AD, same conversion. Q starts as the
+                // Armorer: 600 HP, 325 MS, 550 range, 0.665 AS, 15.333% windup, 55 AD + 12 from three levels of stat points, same conversion. Q starts as the
                 // first weapon's skill; ArsenalKit keeps it on the held weapon.
                 new HeroRoster.Hero
                 {
@@ -505,7 +520,7 @@ namespace MobaTrainer.EditorTools
                     q = a.weapons[0], w = a.swap, arsenal = true,        // no E, no R
                     healthBarHeight = 2.95f + HeroHeight * (ArmorerSize - 1f),
                     maxHealth = 600f, moveSpeed = 3.25f, attackRange = 5.5f, attacksPerSecond = ArsenalData.ReferenceAttackSpeed * 2f, windupFraction = 0.15333f,
-                    attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
+                    attackDamage = 40f * 67f / 60f, survivorADScale = 67f / 60f,
                 },
             };
 

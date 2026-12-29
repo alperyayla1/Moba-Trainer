@@ -362,7 +362,8 @@ namespace MobaTrainer.ExtremeSurvivor
         }
 
         /// <summary>An auto-attack connected (Spellblade procs and charged strikes ride on it).</summary>
-        public void OnAttackHit(Unit target, float dealt = 0f)
+        /// <param name="power">Strength of the damage effects (1 = a normal attack).</param>
+        public void OnAttackHit(Unit target, float dealt = 0f, float power = 1f)
         {
             if (target == null) return;
             foreach (OwnedItem o in owned)
@@ -391,23 +392,23 @@ namespace MobaTrainer.ExtremeSurvivor
                     }
                     if (bonus > 0f && target.IsAlive)
                     {
-                        target.TakeDamage(bonus * o.statMult, self);
+                        target.TakeDamage(bonus * o.statMult * power, self);
                         FxSystem.Instance?.Flash(target.Position, target.radius + 0.6f, it.color, 0.3f);
                     }
                     StartCooldown(it);
                     spellbladeArmed = false;
                 }
             }
-            ChargedStrike(target);
+            ChargedStrike(target, power);
         }
 
-        private void ChargedStrike(Unit target)
+        private void ChargedStrike(Unit target, float power = 1f)
         {
             foreach (OwnedItem o in owned)
             {
                 SurvivorItem it = o.item;
                 if (it.passive != ItemPassive.ChargedStrike || !IsReady(it)) continue;
-                if (target.IsAlive) target.TakeDamage(it.p1 + AD * it.p2, self);
+                if (target.IsAlive) target.TakeDamage((it.p1 + AD * it.p2) * power, self);
                 FxSystem.Instance?.Flash(target.Position, target.radius + 0.5f, it.color, 0.25f);
                 SpeedBoost(it.p3, it.p4);
                 StartCooldown(it);

@@ -1,4 +1,4 @@
-"""Hero skill sounds from ElevenLabs sound effects (v3), softened for the game.
+"""Game sounds from ElevenLabs sound effects (v3), softened for the game.
 
   python generate_elevenlabs.py.txt <raw folder> <output folder> [name ...]
 
@@ -33,6 +33,29 @@ SOUNDS = {
     "arm_halo": (0.9, 0.70, "A small brass machine set down: a soft wooden tap, a light mechanical click, a mellow metallic hum."),
     "arm_swap": (0.6, 0.36, "Swapping two tools in leather holsters: a soft leather rustle and a small muffled click."),
     "arm_catch": (0.6, 0.22, "Catching a light metal ring in a gloved hand: a soft muffled tap with a tiny mellow ring."),
+    "arm_drain": (0.8, 0.50, "Life flowing back: a soft warm breath drawn inwards with a very faint low heartbeat."),
+    "arm_discs": (0.8, 0.55, "Several light metal rings thrown together: a soft airy spinning whirr with a mellow muffled shimmer."),
+    # Basic attacks: heard all the time, so short and very quiet
+    "atk_wayfarer": (0.5, 0.26, "A tiny spark of magic flicked from the fingertips: one very short soft airy tick."),
+    "atk_arcanist": (0.6, 0.30, "A small water bubble pops under water, once: a low round muffled bloop."),
+    "atk_longsight": (0.5, 0.30, "One distant muffled air rifle shot: a very short soft puff."),
+    "atk_leech": (0.5, 0.22, "One soft muffled air pistol pop, very short and dull."),
+    "atk_anchor": (0.6, 0.36, "One heavy soft low thump of a padded cannon, very short and deep."),
+    "atk_cinder": (0.6, 0.36, "One very short soft puff of flame from a small torch."),
+    "atk_halo": (0.6, 0.36, "One light metal ring thrown: a very short soft spinning whirr."),
+    # Enemies and Extreme Survivor
+    "enemy_cast": (0.8, 0.60, "An enemy caster lets go of a dark magic orb: a short low soft breathy whoosh."),
+    "beam_charge": (1.4, 1.20, "Light energy building up: a mellow mid-pitched singing-bowl tone with soft air that slowly swells and rises."),
+    "beam_fire": (1.4, 1.10, "A wide beam of light released: a deep smooth airy whoosh that slowly fades."),
+    "pillar": (1.1, 0.90, "A pillar of fire rising from the ground: a soft deep rumbling whoosh of flame that fades."),
+    "item_pick": (0.7, 0.45, "Picking up a small treasure: a soft wooden tap with one warm mellow chime."),
+    "shield_block": (0.6, 0.36, "A magic shield absorbs a hit: a soft muffled glassy thud."),
+    "stasis": (0.9, 0.65, "Time stands still: a soft low bell tone with a gentle frosty shimmer."),
+    "boss_death": (2.0, 1.80, "A giant stone creature falls apart: a soft deep rumble with muffled falling rocks that fades slowly."),
+    # Aim drills
+    "aim_shot": (0.6, 0.16, "A finger taps once on a wooden table through a cloth: one low dull knock."),
+    "aim_hit": (0.5, 0.20, "One tiny soft round bubble pop with a warm mellow tone, very short."),
+    "aim_tick": (0.5, 0.10, "One tiny soft wooden tick, very short and quiet."),
 }
 
 def generate(name, raw):

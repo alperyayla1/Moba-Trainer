@@ -38,7 +38,9 @@ namespace MobaTrainer.UI
         private static readonly string[] WindowLabels = { "Borderless", "Fullscreen", "Windowed" };
         private static readonly string[] CastModeLabels = { "Normal", "Quick", "Quick + Indicator" };
         private static readonly string[] BlinkKeyLabels = { "D", "F" };
-        private static readonly string[] HeroLabels = { "Wayfarer", "Wayfarer (blue)", "Arcanist (mage)", "Armorer (5 weapons)" };
+        private static readonly string[] HeroLabels = { "Wayfarer", "Arcanist (mage)", "Armorer (5 weapons)" };
+        /// <summary>Who the combat and cast settings are changed for: 0 = everyone at once, then the champions.</summary>
+        private static readonly string[] ScopeLabels = { "All champions", "Wayfarer", "Arcanist", "Armorer" };
         private static readonly string[] LockLabels = { "Free", "Locked" };
         private static readonly GameAction[] CastKeys = { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.Blink };
 
@@ -57,7 +59,8 @@ namespace MobaTrainer.UI
 
         private readonly Dictionary<GameAction, TextMeshProUGUI> bindingLabels = new Dictionary<GameAction, TextMeshProUGUI>();
         private Action<int> paintBlinkKey;
-        private bool languageDirty;
+        private bool rebuildDirty;
+        private int scope = -1;                  // champion whose combat and cast settings are shown, -1 = all
 
         private void Awake()
         {
@@ -78,6 +81,7 @@ namespace MobaTrainer.UI
         protected override void OnShown()
         {
             query = string.Empty;
+            scope = -1;
             if (search != null) search.SetTextWithoutNotify(string.Empty);
             Rebuild();
         }
@@ -118,27 +122,35 @@ namespace MobaTrainer.UI
 
             Section("Champion");
             Choice("Champion", HeroLabels, Mathf.Clamp(D.hero, 0, HeroLabels.Length - 1), i => S.Modify(d => d.hero = i));
+            Choice("Change settings for", ScopeLabels, scope + 1, i =>
+            {
+                scope = i - 1;
+                rebuildDirty = true;    // the rows below show the values of that champion
+            });
 
-            Section("Combat");
+            ChampionSettings c = D.For(scope);
+            string whose = ScopeLabels[scope + 1];
+            Section("Combat", whose);
             if (input != null)
             {
+                // Keys are the same for every champion.
                 paintBlinkKey = Choice("Blink key", BlinkKeyLabels, BlinkKeyIndex(),
                     i => InputManager.Instance.ApplyBinding(GameAction.Blink, i == 1 ? "<Keyboard>/f" : "<Keyboard>/d"));
             }
-            Toggle("Auto attack", D.autoAttackWhenIdle, on => S.Modify(d => d.autoAttackWhenIdle = on));
-            Toggle("Attack move on cursor", D.attackMoveOnCursor, on => S.Modify(d => d.attackMoveOnCursor = on));
-            Toggle("Attack move without click (key only)", D.attackMoveOnKeyPress, on => S.Modify(d => d.attackMoveOnKeyPress = on));
-            Toggle("Show attack range", D.showRangeOnAttackMove, on => S.Modify(d => d.showRangeOnAttackMove = on));
+            Toggle("Auto attack", c.autoAttackWhenIdle, on => Change(s => s.autoAttackWhenIdle = on));
+            Toggle("Attack move on cursor", c.attackMoveOnCursor, on => Change(s => s.attackMoveOnCursor = on));
+            Toggle("Attack move without click (key only)", c.attackMoveOnKeyPress, on => Change(s => s.attackMoveOnKeyPress = on));
+            Toggle("Show attack range", c.showRangeOnAttackMove, on => Change(s => s.showRangeOnAttackMove = on));
 
-            Section("Cast mode");
+            Section("Cast mode", whose);
             foreach (GameAction ga in CastKeys)
             {
                 int slot = GameActionInfo.CastSlot(ga);
                 string key = input != null ? input.BindingShort(ga) : ga.ToString();
-                Choice($"{Loc.T(GameActionInfo.DisplayName(ga))}  <color=#6E6E78>{key}</color>", CastModeLabels, (int)D.GetCastMode(slot),
-                    i => S.Modify(d => d.castModes[slot] = (CastMode)i));
+                Choice($"{Loc.T(GameActionInfo.DisplayName(ga))}  <color=#6E6E78>{key}</color>", CastModeLabels, (int)c.castModes[slot],
+                    i => Change(s => s.castModes[slot] = (CastMode)i));
             }
-            Toggle("Cast the pressed spell upon pressing another spell", D.queueAbilities, on => S.Modify(d => d.queueAbilities = on));
+            Toggle("Cast the pressed spell upon pressing another spell", c.queueAbilities, on => Change(s => s.queueAbilities = on));
 
             Section("Camera");
             Choice("Camera on start", LockLabels, D.cameraLockedByDefault ? 1 : 0, i => S.Modify(d => d.cameraLockedByDefault = i == 1));
@@ -147,6 +159,9 @@ namespace MobaTrainer.UI
             Section("Online");
             Range("Practice with ping", 0f, 150f, D.simulatedLatencyMs, v => Mathf.RoundToInt(v) + " ms", v => S.Modify(d => d.simulatedLatencyMs = Mathf.RoundToInt(v)), true);
         }
+
+        /// <summary>One combat or cast setting, for all champions at once or only the chosen one.</summary>
+        private void Change(Action<ChampionSettings> change) => S.Modify(d => d.Change(scope, change));
 
         private void BuildMouse()
         {
@@ -157,6 +172,7 @@ namespace MobaTrainer.UI
                 S.Modify(d => { d.otherGameSensitivity = Mathf.RoundToInt(v); d.cursorSensitivity = converted; });
             }, true);
             Range("Cursor size", 0.5f, 2f, D.cursorScale, v => v.ToString("0.00") + "x", v => S.Modify(d => d.cursorScale = v));
+            Range("Aim drill sensitivity", 0.1f, 8f, D.aimSensitivity, v => v.ToString("0.00"), v => S.Modify(d => d.aimSensitivity = v));
             Toggle("Keep mouse inside the window", D.confineCursor, on => S.Modify(d => d.confineCursor = on));
         }
 
@@ -188,7 +204,7 @@ namespace MobaTrainer.UI
             Choice("Language", Loc.NativeNames, Mathf.Max(0, D.language), i =>
             {
                 S.Modify(d => d.language = i);
-                languageDirty = true;   // rebuild next frame so every label follows
+                rebuildDirty = true;    // next frame, so every label follows
             });
         }
 

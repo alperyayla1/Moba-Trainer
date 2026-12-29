@@ -1,5 +1,5 @@
 """Armorer: the owner's Tripo Studio character (tripo/Armorer_Tripo.glb) made playable: arms cut free from a slimmer jacket, real hands in
-fingerless gloves instead of hands in the pockets, black hair, white skin, a black tank top that closes high around the neck, a choker above it, slate jacket,
+fingerless gloves instead of hands in the pockets, blue hair with two small purple strands, white skin, a black tank top that closes high around the neck, a choker above it, black jacket with two small belts on its hem,
 plum trousers, headphones, chest strap, striped side straps, a stepped cleaver on the back, the shared skeleton and all clips.
 First:  python tripo/prepare.py tripo/Armorer_Tripo.glb <work folder>          (needs numpy, scipy, Pillow; writes body.npz)
 Then:   blender -b --factory-startup -P build_armorer.py -- <output folder> [look|clips|export] <work folder>"""
@@ -51,6 +51,8 @@ STRAP = (V((.178, -.030, 1.135)), V((.235, -.075, .60)))                        
 for s, sg in (("L", 1), ("R", -1)):
     f = lambda t: (lambda q: V((q.x * sg, q.y, q.z)))(STRAP[0].lerp(STRAP[1], t))
     for i in range(3): B[f"Strap{i + 1}.{s}"] = (f(i / 3), f((i + 1) / 3), f"Strap{i}.{s}" if i else "Hips")
+BELT = {"L": (V((.128, -.150, 1.178)), V((.133, -.178, .925))), "R": (V((-.136, -.146, 1.182)), V((-.140, -.168, .985)))}      # two small belts hang from the hem of the jacket, the left one is longer
+for s, (a, b) in BELT.items(): B["Belt1." + s] = (a, a.lerp(b, .5), "Hips"); B["Belt2." + s] = (a.lerp(b, .5), b, "Belt1." + s)
 B["Blade"] = (V((-.10, .235, 1.18)), V((-.05, .235, 1.32)), "Chest")
 
 m = Outfit(B, M)
@@ -101,6 +103,19 @@ for s, sg in (("L", 1), ("R", -1)):
     m.sheet("web", g, .007, [f"Strap{i}.{s}" for i in (1, 2, 3)], power=4); L_ = (STRAP[1] - STRAP[0]).length
     last = m.parts[-1]; m.parts[-1] = last[:6] + ([((k + 1) / 2, i / 26 * L_) for i in range(27) for k in (-1, -.5, 0, .5, 1)] * 2,) + last[7:]
     m.ring("silver", f(STRAP[1] + V((0, 0, -.014))), .026, (.0040, .0048), f"Strap3.{s}", axis=f(V((.60, -.80, 0))), sides=22, wall=8, p=2.6); m.prim("box", "dsteel", f(STRAP[0]), (.050, .014, .032), "Hips", bevel=.005, rot=(0, 0, sg * 37))
+# ---- two small belts on the hem of the jacket: a sewn tab with a ring, the belt with its buckle, holes and a steel tip
+for s, (a, b) in BELT.items():
+    d = (b - a).normalized(); n = V((a.x * .75, -.14, 0)).normalized(); n = (n - d * n.dot(d)).normalized(); w = d.cross(n).normalized(); L_ = (b - a).length; HW = .0125; hem = ["Hips", "Spine"]; two = ["Belt1." + s, "Belt2." + s]
+    p = lambda l, x=0, o=0: a + d * l + w * x + n * o
+    m.sheet("leather", [[p(l, k * HW, o) for k in (-1, 0, 1)] for l, o in ((-.058, -.016), (-.040, -.010), (-.022, -.004), (-.006, .001))], .005, hem, power=3)
+    m.prim("cyl", "silver", p(-.040, 0, -.006), (.009, .009, .005), hem, axis=n, seg=12); m.ring("silver", p(.004, 0, .003), .0135, (.0022, .0026), "Belt1." + s, axis=n, sides=20, wall=8)
+    rows = [(l, HW if l < L_ - .020 else HW * max(.25, (L_ - l) / .020)) for l in np.linspace(.008, L_, 17)]
+    m.sheet("leather", [[p(l, k * h, .003 + .003 * math.sin(l / L_ * math.pi)) for k in (-1, -.5, 0, .5, 1)] for l, h in rows], .0045, two, power=4)
+    c = L_ * .34; bk = [p(c + y, x, .0095) for x, y in ((-.0175, -.013), (.0175, -.013), (.0175, .013), (-.0175, .013), (-.0175, -.013))]
+    for k in range(4): m.tube("silver", [bk[k].lerp(bk[k + 1], -.04), bk[k].lerp(bk[k + 1], 1.04)], [(.0024, .0028)] * 2, two, sides=8)
+    m.tube("silver", [p(c - .012, 0, .0095), p(c + .015, 0, .0125)], [(.0017, .0017)] * 2, two, sides=8)
+    for k in range(3): m.prim("cyl", "phoned", p(c + .034 + .022 * k, 0, .0085), (.0052, .0052, .003), two, axis=n, seg=10)
+    m.sheet("silver", [[p(l, k * h * 1.06, .0045) for k in (-1, 0, 1)] for l, h in ((L_ - .026, HW), (L_ - .018, HW * .96), (L_ - .006, HW * .5), (L_ + .001, HW * .2))], .007, two, power=4)
 # ---- cleaver on the back: stepped tip, three holes, wrapped grip
 O, D = V((-.150, .250, 1.085)), V((.355, .030, 1.0)).normalized(); Wd = D.cross(V((0, 1, 0))).normalized(); Nn = Wd.cross(D).normalized()
 at = lambda l, w, n=0: O + D * l + Wd * w + Nn * n
@@ -152,7 +167,10 @@ PIC = {k: bpy.data.images.load(p) for k, p in zip(("base", "mr", "normal"), (os.
 for k in ("mr", "normal"): PIC[k].colorspace_settings.name = "Non-Color"
 def picture(nt, k):
     n = nt.nodes.new("ShaderNodeTexImage"); n.image = PIC[k]; u = nt.nodes.new("ShaderNodeUVMap"); u.uv_map = "pic"; nt.links.new(u.outputs[0], n.inputs[0]); return n.outputs[0]
-TONES = [("2B323F", "748097", "BAC5D4"), ("050507", "14151A", "3E414D"), ("2B243A", "6B5E80", "A89ABC"), ("151316", "3A3439", "7D757A"), ("16161B", "3C3E47", "80838F"), ("020203", "0C0D12", "343743")]      # shadow, cloth, light: jacket, tank top, trousers, belt, boots, hair
+TONES = [("07080B", "1B1D24", "5C616E"), ("050507", "14151A", "3E414D"), ("2B243A", "6B5E80", "A89ABC"), ("151316", "3A3439", "7D757A"), ("16161B", "3C3E47", "80838F"), ("070B1A", "233F86", "86A3DC")]
+PURPLE = ("150A22", "64359A", "BE98E6")                                                   # two small strands in the blue hair
+STRANDS = [(34, 8.5, 1.800, 1.955), (-72, 7.0, 1.760, 1.880)]                             # direction seen from above (0 = forehead, + = his left), half width in degrees, lowest and highest point
+#      # shadow, cloth, light: jacket, tank top, trousers, belt, boots, hair
 def pic_color(nt, kind, glow=False):
     """The picture gives light, folds and drawn details; every garment brings its own calm colour (WEAR). Skin, steel and the red patches stay."""
     g = paint.G(nt); c = picture(nt, "base")
@@ -166,20 +184,24 @@ def pic_color(nt, kind, glow=False):
         sep = g.new("SeparateColor"); g.link(c, sep.inputs[0]); r_, g_, b_ = (g.m("POWER", sep.outputs[i], .4545) for i in range(3)); red = g.step(g.sub(r_, g_), .15, .05); pale = g.step(lum, .45, .08)
         v = g.m("MULTIPLY_ADD", lum, 4.0, -.26, clamp=True); tone = ramp(v)
         both = [g.mix(g.m("MULTIPLY", v, 2, clamp=True), rgb(t[0]), g.mix(g.m("MULTIPLY_ADD", v, 2, -1, clamp=True), rgb(t[1]), rgb(t[2]))) for t in TONES[:2]]; tone = g.mix(fac("edge"), tone, g.mix(g.step(fac("shirt"), .5, .06), *both))
+        legs = g.mix(g.m("MULTIPLY", v, 2, clamp=True), rgb(TONES[2][0]), g.mix(g.m("MULTIPLY_ADD", v, 2, -1, clamp=True), rgb(TONES[2][1]), rgb(TONES[2][2]))); tone = g.mix(fac("side"), tone, g.mix(g.step(fac("hem"), 0, .0012), legs, both[0]))
         xyz = g.new("SeparateXYZ"); g.link(g.new("Attribute", attribute_name="rest").outputs["Vector"], xyz.inputs[0]); X_, Y_, Z_ = xyz.outputs                                                        # netting over the front of the left thigh
         tri = lambda q: g.m("ABSOLUTE", g.sub(g.m("FRACT", g.mul(q, 1 / .030)), .5)); lines = g.m("MAXIMUM", g.step(tri(g.add(X_, g.mul(Z_, .8))), .40, .05), g.step(tri(g.sub(X_, g.mul(Z_, .8))), .40, .05))
         area = g.mul(g.mul(g.step(X_, .055, .004), g.sub(1, g.step(Y_, -.035, .01))), g.mul(g.step(Z_, .84, .004), g.sub(1, g.step(Z_, 1.055, .004))))
         tone = g.mix(g.mul(area, g.sub(1, g.mul(lines, .85))), tone, g.mix(.55, tone, rgb("6E6474")))
+        turn = g.m("ADD", g.mul(g.m("ARCTAN2", g.add(X_, .020), g.sub(.055, Y_)), 180 / math.pi), g.add(g.mul(g.m("SINE", g.mul(Z_, 38)), 4.0), g.mul(g.sub(lum, .15), 14)))      # the edges follow the drawn strands
+        purple = OR(*(AND(g.sub(1, g.step(g.m("ABSOLUTE", g.sub(turn, a)), w, 1.2)), AND(g.step(Z_, z0, .010), g.sub(1, g.step(Z_, z1, .012)))) for a, w, z0, z1 in STRANDS))
+        tone = g.mix(AND(fac("head"), purple), tone, g.mix(g.m("MULTIPLY", v, 2, clamp=True), rgb(PURPLE[0]), g.mix(g.m("MULTIPLY_ADD", v, 2, -1, clamp=True), rgb(PURPLE[1]), rgb(PURPLE[2]))))
         # white skin: face, neck, belly and shoulders. Yellowish bright bits are hair tips, grey ones metal.
         head, inner = fac("head"), fac("inner"); ax = g.m("ABSOLUTE", X_); was = neck_open(g); column = AND(AND(head, NOT(g.step(Z_, 1.752, .008))), NOT(g.step(Y_, .078, .01)))
-        top = g.step(g.sub(Z_, g.m("MULTIPLY_ADD", Y_, .10, 1.6990)), 0, .0015); cover = AND(OR(was, column), NOT(top)); open_ = AND(was, top); column = AND(column, top)      # the tank top now covers what the picture left open, up to its collar
+        top = g.step(g.sub(Z_, g.m("MULTIPLY_ADD", Y_, .10, 1.6990)), 0, .0015); hole = AND(AND(NOT(head), g.step(g.sub(Z_, 1.50), 0, .004)), AND(g.step(ax, .100, .004), AND(NOT(red), g.step(g.sub(g.add(r_, g_), g.mul(b_, 2)), -.045, .012)))); cover = AND(OR(was, column), NOT(top)); open_ = AND(was, top); column = AND(column, top)      # the tank top now covers what the picture left open, up to its collar
         rosy = AND(AND(pale, NOT(red)), g.step(g.sub(b_, g_), -.004, .012)); own = AND(AND(rosy, g.m("MAXIMUM", head, g.step(g.sub(r_, g_), .026, .010))), NOT(cover)); bare = OR(open_, column)
         sl = g.m("MULTIPLY_ADD", lum, 2.5, -1.02, clamp=True); white = g.mix(sl, rgb("B9B1C0"), rgb("FFFCFD"))
         bone = lambda x0, z0, x1, z1, w: g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", g.sub(Z_, g.m("MULTIPLY_ADD", g.sub(ax, x0), (z1 - z0) / (x1 - x0), z0)), w), 2), -1))                       # collarbones and the hollow between them
         span = AND(g.step(ax, .010, .010), NOT(g.step(ax, .072, .02))); shade = g.m("MULTIPLY", AND(span, bone(.012, 1.6395, .072, 1.6560, .0055)), .55); lift = g.m("MULTIPLY", AND(span, bone(.012, 1.6500, .072, 1.6665, .0060)), 1.0)
         pit = g.m("EXPONENT", g.mul(g.add(g.m("POWER", g.m("DIVIDE", X_, .011), 2), g.m("POWER", g.m("DIVIDE", g.sub(Z_, 1.6530), .012), 2)), -1)); mid = g.mul(g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", X_, .007), 2), -1)), .30)
         chest = g.mix(g.m("MAXIMUM", g.m("MAXIMUM", shade, g.mul(pit, .5)), mid), rgb("F3EEF2"), rgb("B4AAB9")); chest = g.mix(g.mul(lift, .8), chest, rgb("FFFDFE")); chest = g.mix(g.mul(g.step(Z_, 1.700, .03), .35), chest, rgb("B9B1C0"))
-        keep = AND(OR(red, pale), NOT(AND(head, NOT(OR(red, rosy)))))
+        keep = AND(AND(OR(red, pale), NOT(AND(head, NOT(OR(red, rosy))))), NOT(hole)); own = AND(own, NOT(hole)); tone = g.mix(hole, tone, g.mix(lum, rgb("0B0C10"), rgb("23252D")))
         out = g.mix(keep, tone, c); out = g.mix(own, out, white); out = g.mix(bare, out, g.mix(AND(column, NOT(open_)), chest, g.mix(.5, white, rgb("F1ECF0"))))
         cloth = g.mix(g.m("MAXIMUM", shade, g.mul(pit, .6)), rgb("0A0B0E"), rgb(TONES[1][0])); cloth = g.mix(g.mul(lift, .35), cloth, rgb("23252D")); out = g.mix(cover, out, cloth)
         return g.mix(g.mul(OR(own, bare), SKIN_GLOW), rgb("000000"), out) if glow else out
@@ -206,10 +228,14 @@ def tidy_edge(w, k, rounds=8):
     f = BODY["F"]; q = (w == k).astype(float); free = np.isin(w, (0, 1)) & (BODY["REG"] == 0) & (ct[:, 2] > 1.25)
     for _ in range(rounds): v = np.zeros(len(BODY["P"])); c = v.copy(); np.add.at(v, f.ravel(), np.repeat(q, 3)); np.add.at(c, f.ravel(), 1); q = np.where(free, (v / np.maximum(c, 1))[f].mean(1), q)
     return np.where(free, np.where(q > .5, k, 0), w)
+hem = np.interp(np.abs(np.degrees(np.arctan2(ct[:, 0], -(ct[:, 1] - .02)))), [0, 50, 66, 88, 104, 120, 180], [1.180, 1.178, 1.188, 1.206, 1.204, 1.186, 1.186])       # the jacket ends here, all around
+side = (BODY["REG"] == 0) & np.isin(WEAR, (0, 2)) & (ct[:, 2] > 1.14) & (ct[:, 2] < 1.27); WEAR = np.where(side, np.where(ct[:, 2] > hem, 0, 2), WEAR)
+hv_ = BODY["P"][:, 2] - np.interp(np.abs(np.degrees(np.arctan2(BODY["P"][:, 0], -(BODY["P"][:, 1] - .02)))), [0, 50, 66, 88, 104, 120, 180], [1.180, 1.178, 1.188, 1.206, 1.204, 1.186, 1.186])
 WEAR = tidy_edge(WEAR, 1); near = (BODY["REG"] == 0) & np.isin(WEAR, (0, 1)) & (ct[:, 2] > 1.25); sv = np.zeros(len(BODY["P"])); sc = sv.copy(); np.add.at(sv, BODY["F"].ravel(), np.repeat((WEAR == 1).astype(float), 3)); np.add.at(sc, BODY["F"].ravel(), 1); sv /= np.maximum(sc, 1)
 for _ in range(3): a_ = sv[BODY["F"]].mean(1); sv = np.zeros(len(sv)); np.add.at(sv, BODY["F"].ravel(), np.repeat(a_, 3)); sv /= np.maximum(sc, 1)
 me.attributes.new("shirt", "FLOAT", "POINT").data.foreach_set("value", sv.astype(np.float32)); me.attributes.new("edge", "FLOAT", "FACE").data.foreach_set("value", near.astype(np.float32)); me.attributes.new("rest", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", BODY["P"].astype(np.float32).ravel())
-for n, q in (("head", WEAR == 5), ("inner", inner)): me.attributes.new(n, "FLOAT", "FACE").data.foreach_set("value", q.astype(np.float32))
+me.attributes.new("hem", "FLOAT", "POINT").data.foreach_set("value", hv_.astype(np.float32))
+for n, q in (("head", WEAR == 5), ("inner", inner), ("side", side)): me.attributes.new(n, "FLOAT", "FACE").data.foreach_set("value", q.astype(np.float32))
 for k in range(3): me.attributes.new("tone%d" % k, "FLOAT_COLOR", "FACE").data.foreach_set("color", np.array([rgb(t[k]) for t in TONES], np.float32)[WEAR].ravel())
 me.polygons.foreach_set("material_index", KIND.astype(int).tolist()); me.attributes.new("chart", "INT", "FACE").data.foreach_set("value", BODY["CHART"].astype(int).tolist()); gear.data.attributes.new("chart", "INT", "FACE").data.foreach_set("value", [-1] * len(gear.data.polygons))
 body = bpy.data.objects.new("Armorer", me); bpy.context.collection.objects.link(body)
@@ -242,7 +268,8 @@ BASE.update(READY)
 AIM_R = {"hand.R": (-.09, -.50, 1.435), "aim.R": (.01, -1, .015), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "fix.R": (1, 0, 0),
          "hips": (.01, -.03, -.05), "hips_r": (3, 0, 24), "spine": (1, 0, 8), "chest": (0, 0, 10), "neck": (0, 0, -18), "head": (0, 3, -20)}
 AIM_L = {"hand.L": (.13, -.48, 1.40), "aim.L": (-.02, -1, .01), "top.L": (0, 0, 1), "elbow.L": (1, .25, -.75), "fix.L": (1, 0, 0)}
-A = Fitted(arm, B, [dict(parent="Hips", bones=[f"Strap{i}.{s}" for i in (1, 2, 3)], stiff=46, damp=7.5, gravity=7, follow=("Thigh." + s, .35)) for s in "LR"])
+A = Fitted(arm, B, [dict(parent="Hips", bones=[f"Strap{i}.{s}" for i in (1, 2, 3)], stiff=30, damp=7.5, gravity=15, wind=.45, follow=("Thigh." + s, .25)) for s in "LR"]
+            + [dict(parent="Hips", bones=["Belt1." + s, "Belt2." + s], stiff=14, damp=5.5, gravity=17, wind=.25, follow=("Thigh." + s, .12), collide=(("Thigh." + s, .117),), reach=1.2, probe=(1.0,)) for s in "LR"])
 up = lambda *ds: {k: v for d in ds for k, v in d.items()}
 if MODE == "look": _clip = A.clip; A.clip = lambda n, *q, **k: _clip(n, *q, **k) if n == "Idle" else None          # the still pictures need one clip only
 print("STAGE model %.1fs" % (time.time() - T0))

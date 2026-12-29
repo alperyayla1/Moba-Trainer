@@ -46,6 +46,18 @@ namespace MobaTrainer.UI
 
         public event Action BackRequested;
 
+        // The aim drills share the last tab: it opens a row of their own.
+        private static readonly Mode[] AimModes =
+        {
+            new Mode { id = DrillProgress.AimIds[0], title = "Static clicking" },
+            new Mode { id = DrillProgress.AimIds[1], title = "Dynamic clicking" },
+            new Mode { id = DrillProgress.AimIds[2], title = "Smooth tracking" },
+            new Mode { id = DrillProgress.AimIds[3], title = "Reactive tracking" },
+            new Mode { id = DrillProgress.AimIds[4], title = "Target switching" },
+        };
+        private bool aimRow;
+        private Mode[] Row => aimRow ? AimModes : modes;
+
         private int current;
         private readonly List<Button> tabs = new List<Button>();
 
@@ -56,7 +68,8 @@ namespace MobaTrainer.UI
 
         public void ShowMode(string id)
         {
-            for (int i = 0; i < modes.Length; i++) if (modes[i].id == id) current = i;
+            SetRow(DrillProgress.IsAim(id));
+            for (int i = 0; i < Row.Length; i++) if (Row[i].id == id) current = i;
             Show();
         }
 
@@ -68,24 +81,45 @@ namespace MobaTrainer.UI
 
         private void BuildTabs()
         {
-            for (int i = 0; i < modes.Length; i++)
+            for (int i = 0; i < Row.Length; i++)
             {
                 int index = i;
-                Button b = UIFactory.IconLabelButton(theme, tabRow, "Tab_" + modes[i].id, modes[i].icon, modes[i].title.ToUpperInvariant(), ButtonStyle.Ghost, new Vector2(200f, 44f));
-                TextMeshProUGUI lt = UIFactory.Label(b);
-                lt.font = theme.Font(TextWeight.Heading);
-                lt.characterSpacing = 6f;
-                lt.fontSize = 18f;
-                UIFactory.FitText(lt, 11f);
-                UIFactory.Layout(b, 44f, modes[i].title.Length > 10 ? 290f : 200f);   // one size for all names
+                Mode m = Row[i];
+                Button b = aimRow
+                    ? UIFactory.Button(theme, tabRow, "Tab_" + m.id, m.title.ToUpperInvariant(), ButtonStyle.Ghost, new Vector2(200f, 44f))
+                    : UIFactory.IconLabelButton(theme, tabRow, "Tab_" + m.id, m.icon, m.title.ToUpperInvariant(), ButtonStyle.Ghost, new Vector2(200f, 44f));
+                StyleTab(b, m.title.Length > 10 && !aimRow ? 290f : aimRow ? 236f : 200f);   // one size for all names
                 b.onClick.AddListener(() => { current = index; Refresh(); });
                 tabs.Add(b);
             }
+            Button other = UIFactory.IconLabelButton(theme, tabRow, "Tab_Other", aimRow ? UIIcon.Home : UIIcon.Mouse, aimRow ? "ALL MODES" : "AIM", ButtonStyle.Ghost, new Vector2(200f, 44f));
+            StyleTab(other, aimRow ? 220f : 150f);
+            UIFactory.SetLabelColors(other, Palette.TextMuted, Palette.Text);
+            other.onClick.AddListener(() => { SetRow(!aimRow); BuildTabs(); Refresh(); });
+        }
+
+        private void StyleTab(Button b, float width)
+        {
+            TextMeshProUGUI lt = UIFactory.Label(b);
+            lt.font = theme.Font(TextWeight.Heading);
+            lt.characterSpacing = 6f;
+            lt.fontSize = 18f;
+            UIFactory.FitText(lt, 11f);
+            UIFactory.Layout(b, 44f, width);
+        }
+
+        private void SetRow(bool aim)
+        {
+            if (aimRow == aim) return;
+            aimRow = aim;
+            current = 0;
+            tabs.Clear();
+            Clear(tabRow);
         }
 
         private void Refresh()
         {
-            Mode mode = modes[current];
+            Mode mode = Row[current];
             for (int i = 0; i < tabs.Count; i++)
             {
                 bool on = i == current;
@@ -217,6 +251,11 @@ namespace MobaTrainer.UI
                 case "kiting": return Loc.F("kills {0} · hit {1}", r.kills, r.hitsTaken);
                 case "lasthit": return $"cs {r.kills} · missed {r.missed}";
                 case "awareness": return $"caught {r.hits} · escaped {r.missed}";
+                case "aim_static":
+                case "aim_dynamic":
+                case "aim_smooth":
+                case "aim_reactive": return Mathf.RoundToInt(r.Accuracy * 100f) + "%";
+                case "aim_switch": return $"{Mathf.RoundToInt(r.Accuracy * 100f)}%  ·  " + Loc.F("{0} targets", r.kills);
                 case "minimap": return Loc.F("hits {0} · missed {1} · lane hits {2} · {3} ms", r.hits, r.missed, r.hitsTaken, Mathf.RoundToInt(r.reaction));
                 case "combo": return Loc.F("acc {0}% · combos {1}", Mathf.RoundToInt(r.Accuracy * 100f), r.procs);
                 case "duel": return Loc.F("kills {0} · hit {1}", r.kills, r.hitsTaken) + " · " + Loc.T(r.won ? "survived" : "down");

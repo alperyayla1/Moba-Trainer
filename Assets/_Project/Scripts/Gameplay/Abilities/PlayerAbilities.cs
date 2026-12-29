@@ -397,7 +397,7 @@ namespace MobaTrainer.Gameplay
             // queued to fire right after the current cast when "Queue abilities" is on.
             if (IsCasting && a.castTime > 0f)
             {
-                if (SettingsManager.Current.queueAbilities && a != castingAbility)
+                if (SettingsManager.Current.QueueAbilities && a != castingAbility)
                 {
                     queuedSlot = slotIndex;
                     queuedPoint = point;

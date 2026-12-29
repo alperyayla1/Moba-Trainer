@@ -218,6 +218,8 @@ namespace MobaTrainer.Gameplay
         {
             W w = attackWeapon;
             Track('A');
+            GameSfx.Play(D.AttackSounds[(int)w], 0.4f);
+            if (w == W.Halo && stacks > 0 && !attackIsMarkShot) GameSfx.Play("arm_discs", 0.5f);
             if (attackIsMarkShot)
             {
                 // Uses up every mark on the map; each one adds damage to this target. On-hit, but not an
@@ -320,6 +322,7 @@ namespace MobaTrainer.Gameplay
                     break;
                 case W.Leech:
                     HealSelf(dealt * (auto ? D.LeechHealSkill : D.LeechHealAttack));
+                    DrainFx(target);
                     break;
                 case W.Anchor:
                     if (!target.IsAlive) break;
@@ -328,9 +331,18 @@ namespace MobaTrainer.Gameplay
                     break;
             }
             FxSystem.Instance?.Flash(target.Position, target.radius + 0.35f, D.Colors[(int)w].WithAlpha(0.8f), 0.22f);
-            // Volleys are full attacks (on-hit effects); barrage and sentry shots are skill hits.
+            // Volleys are full attacks; barrage shots are skill hits that also trigger on-hit effects, weaker; sentry shots are skill hits.
             if (kind == Kind.Barrage || kind == Kind.Sentry) skills.NotifyAbilityHit(skill, target, damage);
-            else skills.NotifyAttackLanded(target, dealt);
+            if (kind == Kind.Barrage) skills.NotifyAttackLanded(target, dealt, D.BarrageOnHit);
+            else if (kind != Kind.Sentry) skills.NotifyAttackLanded(target, dealt);
+        }
+
+        /// <summary>What Leech takes from the target flies back to you.</summary>
+        private void DrainFx(Unit target)
+        {
+            Vector3 to = MuzzleFrom(self.Position) - MuzzleFrom(target.Position);
+            Streak(MuzzleFrom(target.Position), to.normalized, 16f, to.magnitude, D.Colors[(int)W.Leech], 0.34f);
+            GameSfx.Play("arm_drain", 0.3f, 0.05f, 0.4f);
         }
 
         private void HealSelf(float amount)
@@ -480,11 +492,13 @@ namespace MobaTrainer.Gameplay
         private int stacks;
         private float stackTimer;
         private GroundMarker[] orbit;
+        private Vector3 thrownAt;               // where the thrown weapon is; the held discs fly with it
 
         private void ThrowDisc(Unit target, float damage)
         {
             damage *= 1f + D.HaloBonus[Mathf.Clamp(stacks, 0, D.HaloMaxStacks)];
             discOut = AddDisc(target, damage, Kind.Attack, null, MuzzleFrom(self.Position), true);
+            thrownAt = self.Position;
         }
 
         private void ThrowSpectral(Unit target, float damage, Kind kind, AbilityDefinition skill, Vector3 from) =>
@@ -528,7 +542,11 @@ namespace MobaTrainer.Gameplay
                         if (valid)
                         {
                             Resolve(W.Halo, d.kind, d.skill, d.target, d.damage, d.position);
-                            if (d.real && stacks > 0) stackTimer = D.HaloStackTime;
+                            if (d.real && stacks > 0)
+                            {
+                                stackTimer = D.HaloStackTime;
+                                FxSystem.Instance?.Burst(d.target.Position, d.target.radius + 0.5f + 0.06f * stacks, D.Colors[(int)W.Halo], 0.25f);
+                            }
                         }
                     }
                     else d.position += to / dist * step;
@@ -551,7 +569,8 @@ namespace MobaTrainer.Gameplay
                     }
                     d.position += to / dist * (back * dt);
                 }
-                float size = d.real ? 0.62f : 0.42f;
+                if (d.real) thrownAt = d.position;
+                float size = d.real ? 0.62f + 0.02f * stacks : 0.42f;
                 d.visual.Set(star, d.position, Quaternion.Euler(18f, Time.time * 900f, 0f), new Vector3(size, 1f, size),
                     D.Colors[(int)W.Halo].WithAlpha(d.real ? 1f : 0.6f), ShotHeight);
                 discs[i] = d;
@@ -948,17 +967,19 @@ namespace MobaTrainer.Gameplay
             UpdateOrbit();
         }
 
-        /// <summary>Held extra discs circle the hero (up to ten are drawn; the HUD shows the exact number).</summary>
+        /// <summary>Held extra discs circle the hero and fly along with every throw (up to ten are drawn; the HUD shows the exact number).</summary>
         private void UpdateOrbit()
         {
             int show = Mathf.Min(stacks, orbit.Length);
+            Vector3 centre = discOut ? thrownAt : self.Position;
+            float around = discOut ? 0.75f : 1.05f, spin = discOut ? 9f : 2.4f;
             for (int i = 0; i < orbit.Length; i++)
             {
                 bool on = i < show;
                 if (orbit[i].gameObject.activeSelf != on) orbit[i].gameObject.SetActive(on);
                 if (!on) continue;
-                float a = Time.time * 2.4f + i * Mathf.PI * 2f / show;
-                orbit[i].Set(star, self.Position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.05f, Quaternion.Euler(0f, Time.time * 420f, 0f), new Vector3(0.24f, 1f, 0.24f), D.Colors[(int)W.Halo].WithAlpha(0.8f), 1.1f);
+                float a = Time.time * spin + i * Mathf.PI * 2f / show;
+                orbit[i].Set(star, centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * around, Quaternion.Euler(0f, Time.time * 420f, 0f), new Vector3(0.24f, 1f, 0.24f), D.Colors[(int)W.Halo].WithAlpha(0.8f), 1.1f);
             }
         }
     }

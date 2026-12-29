@@ -29,7 +29,7 @@ Made with **Unity 6000.5.4f1** (URP, Input System). All characters, abilities, a
 
 ## Drills
 
-Free Practice · Skillshot · Dodge · Duel · Kiting · Last Hit · Blink · Combo · Awareness
+Free Practice · Skillshot · Dodge · Duel · Kiting · Last Hit · Blink · Combo · Awareness · Aim
 
 Settings, keybinds and run history are saved as JSON in Unity's `persistentDataPath/Save`.
 

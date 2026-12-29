@@ -95,6 +95,9 @@ namespace MobaTrainer.Persistence
                 case "lasthit": return "CS RATE";
                 case "awareness": return "CATCH RATE";
                 case "minimap": return "HIT RATE";
+                case "aim_smooth":
+                case "aim_reactive":
+                case "aim_switch": return "ON TARGET";
                 default: return "ACCURACY";
             }
         }
@@ -131,7 +134,7 @@ namespace MobaTrainer.Persistence
         /// <summary>Adds a run, saves immediately, and returns the previous best score for that mode (-1 if none).</summary>
         public static int Add(RunRecord run)
         {
-            int previousBest = Best(run.mode);
+            int previousBest = PreviousBest(run);
             run.dateUtc = DateTime.UtcNow.ToString("o");
             Data.runs.Add(run);
             if (Data.runs.Count > MaxRuns) Data.runs.RemoveRange(0, Data.runs.Count - MaxRuns);
@@ -139,10 +142,14 @@ namespace MobaTrainer.Persistence
             return previousBest;
         }
 
-        public static int Best(string mode)
+        /// <summary>Best score to compare a run with: aim drills count per level, the others over all levels.</summary>
+        public static int PreviousBest(RunRecord run) => Best(run.mode, DrillProgress.IsAim(run.mode) ? run.difficulty : 0);
+
+        /// <param name="level">Only runs of this level (0 = all).</param>
+        public static int Best(string mode, int level = 0)
         {
             int best = -1;
-            foreach (RunRecord r in Data.runs) if (r.mode == mode && r.score > best) best = r.score;
+            foreach (RunRecord r in Data.runs) if (r.mode == mode && r.score > best && (level == 0 || r.difficulty == level)) best = r.score;
             return best;
         }
 

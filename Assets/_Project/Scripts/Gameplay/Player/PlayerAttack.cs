@@ -141,7 +141,7 @@ namespace MobaTrainer.Gameplay
             AttackMoveActive = true;
             attackMovePoint = Arena.ClampStatic(point, self.radius);
             float reach = CurrentRange + self.radius + acquisitionBonus;
-            if (SettingsManager.Current.attackMoveOnCursor)
+            if (SettingsManager.Current.AttackMoveOnCursor)
             {
                 // "Attack move on cursor": of the enemies you can reach, hit the one closest to the CURSOR.
                 Target = ClosestTo(point, self.Position, reach)
@@ -300,13 +300,13 @@ namespace MobaTrainer.Gameplay
             if (AttackMoveActive)
             {
                 float reach = CurrentRange + self.radius + acquisitionBonus;
-                Target = SettingsManager.Current.attackMoveOnCursor
+                Target = SettingsManager.Current.AttackMoveOnCursor
                     ? ClosestTo(attackMovePoint, self.Position, reach)
                     : UnitRegistry.NearestHostile(self.team, self.Position, reach);
                 return;
             }
             bool idle = !motor.HasDestination;
-            if (Holding || (idle && !stopped && SettingsManager.Current.autoAttackWhenIdle))
+            if (Holding || (idle && !stopped && SettingsManager.Current.AutoAttackWhenIdle))
             {
                 Target = UnitRegistry.NearestHostile(self.team, self.Position, CurrentRange + self.radius);
             }

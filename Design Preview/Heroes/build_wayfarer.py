@@ -1,6 +1,6 @@
 """Wayfarer: travelling arcane marksman. Wind-swept chestnut hair, golden scarf, long teal coat with gold edging, a short cape over one
 shoulder, plated focus gauntlet and pauldron on the right arm, tall creased boots. Original design.
-blender -b --factory-startup -P build_wayfarer.py -- <output folder> [look|clips|export|blue]"""
+blender -b --factory-startup -P build_wayfarer.py -- <output folder> [look|clips|export]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from outfit import *
@@ -13,7 +13,7 @@ reset_scene()
 random.seed(3)
 C = lambda hex, dark, light, rough=.75, metal=0, glow=0, **k: dict(hex=hex, dark=dark, light=light, rough=rough, metal=metal, glow=glow, **k)
 GOLD = ("D9A441", "6E3E14", "FFE79A")
-COAT = (("2D5AA6", "141F52", "7FAEEA"), ("1C3468", "0C1238", "4F74B8"), ("35508E", "161C48", "7E9AD6")) if MODE == "blue" else (("1F7480", "0B2C44", "62C3BE"), ("124652", "07182C", "3C8A92"), ("B98A4A", "553016", "EBC98C"))   # "blue": texture for the classic colours
+COAT = (("1F7480", "0B2C44", "62C3BE"), ("124652", "07182C", "3C8A92"), ("B98A4A", "553016", "EBC98C"))
 M = paint.palette({
     "skinf": C("E8B793", "8C4A4A", "FFE0C2", .55, flush="E28A74", brush=.12, grain=.03, fold=.18, ao=.55, kind="face", lips="C4796A", lipd="6E3030", lipl="E8A690", shade="B46A54", shadek=.40, cheek="E08A70", cheekk=.42),
     "skin": C("E5B28E", "8A4A48", "FBDABC", .55, flush="DD8670", brush=.16, grain=.04, fold=.24),
@@ -220,8 +220,4 @@ A.clip("Death", 34, keyed([(0, {}, "io"), (6, {"hips": (0, .06, -.12), "chest": 
     (15, {"hips": (0, .05, -.46), "hips_r": (-6, 0, 12), "chest": (18, 0, 6), "spine": (12, 0, 0), "head": (20, 0, 0), "foot.R": (-.16, .24, .14), "foot_r.R": (45, 0, -10), "foot.L": (.15, -.20, .10), "hand.R": (-.32, -.16, 1.06), "hand.L": (.32, -.16, 1.04)}, "in"),
     (25, DOWN, "in"), (28, up(DOWN, {"hips": (0, .10, -.775)}), "out"), (34, DOWN, "io")], BASE))
 PAINT = {k: (lambda nt, q=q["paint"]: paint.color(nt, q)) for k, q in M.items()}
-if MODE == "blue":                                                                   # same model and UVs, other coat
-    bake([body], OUT, "WayfarerBlue", 2048, PAINT)
-    for k in ("MetallicSmoothness", "Emission"): os.remove(f"{OUT}/WayfarerBlue_{k}.png")
-else:
-    finish(A, arm, [body], OUT, MODE, "Wayfarer", PAINT)
+finish(A, arm, [body], OUT, MODE, "Wayfarer", PAINT)

@@ -115,7 +115,8 @@ namespace MobaTrainer.UI
             if (kit.Discs != shownDiscs)
             {
                 shownDiscs = kit.Discs;
-                if (shownDiscs > 0) discs.SetText("+{0} discs", shownDiscs); else discs.text = string.Empty;
+                // The number of extra discs and what they add to every Halo attack.
+                if (shownDiscs > 0) discs.SetText("{0} discs   +{1}%", shownDiscs, Mathf.Round(D.HaloBonus[Mathf.Min(shownDiscs, D.HaloMaxStacks)] * 100f)); else discs.text = string.Empty;
             }
             discs.alpha = 0.35f + 0.65f * kit.DiscTime01;
 

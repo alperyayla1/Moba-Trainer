@@ -46,6 +46,8 @@ namespace MobaTrainer.Flow
         public MinimapScenario minimap;
         [Tooltip("Extreme Survivor (separate mode, see Scripts/ExtremeSurvivor).")]
         public Scenario extremeSurvivor;
+        [Tooltip("First-person aim drills, one per AimKind; on their own page of the mode select.")]
+        public AimScenario[] aim = new AimScenario[0];
         public float countdownSeconds = 3f;
 
         public State CurrentState { get; private set; } = State.Menu;
@@ -78,6 +80,12 @@ namespace MobaTrainer.Flow
             drillsPanel.AddDrill("Practice Tool", UIIcon.Play, true, StartSandbox);
             drillsPanel.AddDrill("Skillshot", UIIcon.Skillshot, skillshot != null, () => StartScenario(skillshot), "skillshot");
             drillsPanel.AddDrill("Dodge", UIIcon.Dodge, dodge != null, () => StartScenario(dodge), "dodge");
+            if (aim.Length > 0) drillsPanel.AddDrill("Aim", UIIcon.Mouse, true, drillsPanel.OpenAim);
+            foreach (AimScenario a in aim)
+            {
+                AimScenario drill = a;
+                drillsPanel.AddAimDrill(drill.Title, AimScenario.Description(drill.kind), () => StartScenario(drill), drill.Id);
+            }
             drillsPanel.SetEndlessToggle(SettingsManager.Current.endlessDrills, on => SettingsManager.Instance?.Modify(d => d.endlessDrills = on));
             drillsPanel.BackRequested += CloseDrills;
 
@@ -119,6 +127,7 @@ namespace MobaTrainer.Flow
             {
                 if (s != null) list.Add(s);
             }
+            list.AddRange(aim);
             return list.ToArray();
         }
 
@@ -195,6 +204,7 @@ namespace MobaTrainer.Flow
 
         private void CloseDrills()
         {
+            if (drillsPanel.CloseAim()) return;
             drillsPanel.Hide();
             mainMenu.Show();
         }
@@ -240,7 +250,8 @@ namespace MobaTrainer.Flow
             if (scenario == null) return;
             activeScenario = scenario;
             Scenario.Endless = SettingsManager.Current.endlessDrills;
-            Scenario.Difficulty = DrillProgress.HasLevels(scenario.Id) ? DrillProgress.Level(scenario.Id) : 5;
+            int level = DrillProgress.Level(scenario.Id);
+            Scenario.Difficulty = level > 0 ? level : 5;
             HideMenus();
             BeginRun();
             hud.SetTitle(string.Empty, string.Empty);
@@ -252,6 +263,7 @@ namespace MobaTrainer.Flow
 
         /// <summary>False when the current drill is UI-only (hero idle, normal cursor).</summary>
         private bool UsesPlayerControl => activeScenario == null || activeScenario.UsesPlayerControl;
+        private bool MouseLook => activeScenario != null && activeScenario.MouseLook;
 
         private void HideMenus()
         {
@@ -283,7 +295,7 @@ namespace MobaTrainer.Flow
             cameraController.target = player.transform;
             cameraController.ResetCamera();
             cameraController.GameplayActive = true;
-            CursorService.Instance?.SetGameplayMode(UsesPlayerControl);
+            CursorService.Instance?.SetGameplayMode(UsesPlayerControl, MouseLook);
 
             if (activeScenario == null)
             {
@@ -321,7 +333,7 @@ namespace MobaTrainer.Flow
         {
             if (s != activeScenario) return;
             // Endless runs are practice only: shown, but not saved to the stats history.
-            int previousBest = s.IsEndless ? StatsStore.Best(record.mode) : StatsStore.Add(record);
+            int previousBest = s.IsEndless ? StatsStore.PreviousBest(record) : StatsStore.Add(record);
             player.InputEnabled = false;
             player.Motor.Stop();
             CursorService.Instance?.SetGameplayMode(false);
@@ -363,7 +375,7 @@ namespace MobaTrainer.Flow
             Time.timeScale = 1f;
             CurrentState = stateBeforePause;
             player.InputEnabled = CurrentState == State.Playing && UsesPlayerControl;
-            CursorService.Instance?.SetGameplayMode(UsesPlayerControl);
+            CursorService.Instance?.SetGameplayMode(UsesPlayerControl, MouseLook);
         }
 
         public void Restart()

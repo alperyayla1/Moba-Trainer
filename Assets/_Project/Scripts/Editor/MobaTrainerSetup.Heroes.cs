@@ -92,9 +92,8 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <param name="hero">Folder and file name under Art/Characters.</param>
-        /// <param name="skin">Base colour texture without its ending; null = the hero's own.</param>
         /// <param name="size">1 = as tall as the other heroes. Looks only: hitbox and ranges stay the same.</param>
-        private static CharacterBuild BuildBlenderHero(Transform parent, string hero, float blenderWalkSpeed, string[] slotClips, string skin = null, float size = 1f)
+        private static CharacterBuild BuildBlenderHero(Transform parent, string hero, float blenderWalkSpeed, string[] slotClips, float size = 1f)
         {
             string dir = HeroArtDir + hero + "/", fbx = dir + hero + ".fbx";
             if (ImportModel(fbx, true) == null) return null;
@@ -108,8 +107,7 @@ namespace MobaTrainer.EditorTools
                 return null;
             }
 
-            string look = skin ?? hero;
-            var model = new GameObject(look + "Model").transform;
+            var model = new GameObject(hero + "Model").transform;
             model.SetParent(parent, false);
             var inst = (GameObject)Object.Instantiate(asset);
             inst.name = hero;
@@ -123,7 +121,7 @@ namespace MobaTrainer.EditorTools
                 inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f) * inst.transform.localRotation;
             clips["Idle"].SampleAnimation(inst, 0f);
 
-            Material mat = AtlasMaterial("Hero" + look, dir, look + "_BaseColor.png", hero, 1.8f);
+            Material mat = AtlasMaterial("Hero" + hero, dir, hero + "_BaseColor.png", hero, 1.8f);
             var renderers = inst.GetComponentsInChildren<SkinnedMeshRenderer>(true);
             foreach (SkinnedMeshRenderer r in renderers)
             {
@@ -135,7 +133,7 @@ namespace MobaTrainer.EditorTools
             }
 
             if (!inst.TryGetComponent(out Animator animator)) animator = inst.AddComponent<Animator>();
-            animator.runtimeAnimatorController = HeroController(look, inst, clips);   // one per look: rebuilding a shared one would unplug the first
+            animator.runtimeAnimatorController = HeroController(hero, inst, clips);
             animator.applyRootMotion = false;
             animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
