@@ -59,6 +59,17 @@ namespace MobaTrainer.Gameplay
         private Clip action;
         private string baseState = "", walkState = "";
 
+        /// <summary>Clips that lead from a shot or skill into the walk (weapon + "AttackToRun" / "SkillToRun"), one for every foot it can begin with.</summary>
+        private Clip[][] attackToRun, skillToRun;
+        /// <summary>Small things to do while waiting, a few for every weapon (Idle + weapon + number).</summary>
+        private Clip[][] waits;
+        private Clip toRun, wait;
+        private int actionWeapon, lastWait = -1;
+        private float toRunTime, waitIn, waitLeft, walkRate = 1f;
+        private readonly System.Random dice = new System.Random();
+        /// <summary>The skill every weapon fires, in the order of <see cref="ArsenalData.Names"/>.</summary>
+        private static readonly string[] SkillClips = { "LongShot", "Barrage", "Shackle", "FanFire", "Sentry" };
+
         private Quaternion baseRotation;
         private float viewYaw, yawVelocity, slowSpeed, lean, bank, settle, still;
         private bool otherFoot;
@@ -68,6 +79,8 @@ namespace MobaTrainer.Gameplay
         /// <summary>State of the whole-body layer: Idle, a stance, Walk, Stop or the current action.</summary>
         public string BaseState => baseState;
         public float ActionTime => time;
+        /// <summary>The clip leading from a shot or skill into the walk that plays now, or null.</summary>
+        public string ToRunState => toRun?.name;
         /// <summary>The walk clip playing now.</summary>
         public string WalkState => walkState;
         /// <summary>How this hero stands with the weapon it holds, or null.</summary>
@@ -81,14 +94,26 @@ namespace MobaTrainer.Gameplay
             kit = GetComponentInParent<ArsenalKit>();
             baseRotation = transform.localRotation;
             if (animator != null && !animator.TryGetComponent(out body)) body = animator.gameObject.AddComponent<PoseBlend>();
+            if (kit == null) return;
+            attackToRun = Array.ConvertAll(ArsenalData.Names, n => Numbered("AttackToRun" + n, 0));
+            skillToRun = Array.ConvertAll(ArsenalData.Names, n => Numbered("SkillToRun" + n, 0));
+            waits = Array.ConvertAll(ArsenalData.Names, n => Numbered("Idle" + n, 1));
+        }
+
+        private Clip[] Numbered(string name, int from)
+        {
+            var found = new System.Collections.Generic.List<Clip>();
+            for (int i = from; Find(name + i) is Clip c; i++) found.Add(c);
+            return found.ToArray();
         }
 
         private void OnEnable()
         {
             lastPos = transform.position;
             speed = upperWeight = 0f;
-            action = null;
+            action = toRun = wait = null;
             baseState = "";
+            WaitAgain(3f, 5f);
             wasWindup = dead = restart = alert = false;
             yawVelocity = slowSpeed = lean = bank = settle = still = 0f;
             if (transform.parent != null) viewYaw = transform.parent.eulerAngles.y;
@@ -149,6 +174,8 @@ namespace MobaTrainer.Gameplay
             Clip c = Find(name);
             if (c == null) return;
             action = c;
+            actionWeapon = kit != null ? (int)kit.Main : 0;
+            toRun = null;
             time = 0f;
             looping = loop;
             // Before the hit frame the clip runs at the speed that makes it land on time, afterwards at its own.
@@ -163,6 +190,38 @@ namespace MobaTrainer.Gameplay
         private void Flow(float seconds) { if (body != null) body.Flow(seconds); }
 
         private void Stop() { action = null; looping = false; }
+
+        /// <summary>The shot has left and the hero moves on: from here the upper body follows its own clip into the walk.</summary>
+        private void Leave()
+        {
+            Clip from = action;
+            float since = looping ? 0f : Mathf.Max(0f, time - from.hit);
+            Stop();
+            if (attackToRun == null || kit == null || (int)kit.Main != actionWeapon) return;      // the last bullet: already another weapon
+            Clip[] ways = from.name == "Attack" ? attackToRun[actionWeapon] : from.name == SkillClips[actionWeapon] ? skillToRun[actionWeapon] : null;
+            if (ways == null || ways.Length == 0) return;
+            float part = walkLength / ways.Length;
+            if (baseState != "Walk")                               // the first step out of the shot
+            {
+                since = Mathf.Min(since, 0.25f);
+                StartWalk(since);
+                toRun = ways[otherFoot ? ways.Length / 2 : 0];
+                toRunTime = since;
+            }
+            else                                                   // fired on the move: the clip that fits the feet best
+            {
+                float at = Mathf.Repeat(WalkTime() - since, walkLength);
+                int i = Mathf.RoundToInt(at / part);
+                toRun = ways[i % ways.Length];
+                toRunTime = Mathf.Max(0f, since + at - i * part);
+            }
+            animator.PlayInFixedTime(toRun.name, 1, toRunTime);
+            Flow(0.12f);
+        }
+
+        private float WalkTime() => Mathf.Repeat(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) * walkLength;
+
+        private void WaitAgain(float min, float max) => waitIn = Mathf.Lerp(min, max, (float)dice.NextDouble());
 
         private void Update()
         {
@@ -180,6 +239,7 @@ namespace MobaTrainer.Gameplay
             if (unit != null && !unit.IsAlive)
             {
                 Stop();
+                toRun = null;
                 animator.SetFloat(ActionSpeed, 1f);
                 if (!dead) { dead = true; Base("Death", 0.12f, 0f); }
                 Upper(false);
@@ -188,9 +248,23 @@ namespace MobaTrainer.Gameplay
             dead = false;
 
             UpdateAction(dt, moving);
+            if (toRun != null)
+            {
+                toRunTime += dt * walkRate;
+                if (!moving || toRunTime >= toRun.length || (int)kit.Main != actionWeapon) toRun = null;
+            }
 
             string stance = Stance;
-            if (stance != null && baseState != stance && Array.IndexOf(stances, baseState) >= 0) Base(stance, 0.35f, 0f);   // another weapon
+            if (stance != null && wait != null && baseState == wait.name && ((waitLeft -= dt) <= 0f || !wait.name.StartsWith("Idle" + ArsenalData.Names[(int)kit.Main])))
+            {
+                Base(stance, 0.35f, 0f);
+                WaitAgain(4f, 8f);
+            }
+            if (stance != null && baseState != stance && Array.IndexOf(stances, baseState) >= 0)   // another weapon
+            {
+                Base(stance, 0.35f, 0f);
+                still = 0f;
+            }
             still = action == null && !moving && (baseState == "Idle" || baseState == stance) ? still + dt : 0f;
             if (action != null && !moving)
             {
@@ -205,11 +279,24 @@ namespace MobaTrainer.Gameplay
                 Base("Stop", 0.20f, 0f);
             }
             else if (baseState == "Stop" && settle > 0.12f) settle -= dt;
+            else if (wait != null && baseState == wait.name) { }       // busy with something small
+            else if (stance != null && baseState == stance && still > waitIn && waits[(int)kit.Main].Length > 0)
+            {
+                Clip[] mine = waits[(int)kit.Main];
+                int i = dice.Next(mine.Length);
+                if (i == lastWait) i = (i + 1) % mine.Length;          // never the same one twice in a row
+                lastWait = i;
+                wait = mine[i];
+                waitLeft = wait.length;
+                animator.SetFloat(ActionSpeed, 1f);
+                Base(wait.name, 0.35f, 0f);
+            }
             else if (stance != null && (!alert || still > stanceDelay)) { alert = false; Base(stance, baseState == "Walk" ? 0.38f : 0.45f, 0f); }   // nothing going on: stand tall
             else Base("Idle", 0.28f, 0f);
             restart = false;
-            animator.SetFloat(WalkSpeed, Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.55f, 2.4f));
-            Upper(action != null && moving);
+            walkRate = Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.55f, 2.4f);
+            animator.SetFloat(WalkSpeed, walkRate);
+            Upper((action != null && moving) || toRun != null);
         }
 
         /// <summary>After the motor has turned the unit: the body follows a moment later and leans with its own weight.</summary>
@@ -242,15 +329,18 @@ namespace MobaTrainer.Gameplay
                 bool swapping = action != null && action.name == "Swap";
                 if (!swapping && (action == null || action.name != hold)) Play(hold, 0f, true);
             }
-            else if (looping) Stop();
+            else if (looping) { if (moving) Leave(); else Stop(); }
 
             if (action == null) return;
             float rate = time < action.hit ? lead : 1f;
             time += dt * rate;
             animator.SetFloat(ActionSpeed, rate);
             if (looping) return;
-            // Moving on after the shot cuts the follow-through short, so orb-walking looks crisp.
-            if (time >= action.length || (moving && time > action.hit + 0.16f && action.name != "Swap")) Stop();
+            // Moving on after the shot cuts the follow-through short, so orb-walking looks crisp. Shots and skills of the Armorer have
+            // their own way into the walk, which begins right when the shot leaves.
+            bool own = attackToRun != null && (action.name == "Attack" || action.name == SkillClips[actionWeapon]);
+            if (moving && own && action.hit > 0f && time >= action.hit) Leave();
+            else if (time >= action.length || (moving && time > action.hit + 0.16f && action.name != "Swap")) Stop();
         }
 
         private void Base(string state, float flow, float at)
@@ -264,14 +354,22 @@ namespace MobaTrainer.Gameplay
         private void Walk()
         {
             string want = kit != null && (int)kit.Main < walks.Length ? walks[(int)kit.Main] : "Walk";
-            if (baseState == "Walk" && walkState == want) return;
-            float at;
-            if (baseState == "Walk") at = Mathf.Repeat(animator.GetCurrentAnimatorStateInfo(0).normalizedTime, 1f) * walkLength;      // another weapon: the steps go on
-            else { otherFoot = !otherFoot; at = otherFoot ? walkLength * 0.5f : 0f; }
-            Flow(baseState == "Walk" ? 0.32f : 0.20f);
-            baseState = "Walk";
+            if (baseState != "Walk") { StartWalk(0f); return; }
+            if (walkState == want) return;
+            float at = WalkTime();                                 // another weapon: the steps go on
+            Flow(0.32f);
             walkState = want;
             animator.PlayInFixedTime(want, 0, at);
+        }
+
+        /// <summary>The first step from standing. since: how long the body has already been on its way (seconds).</summary>
+        private void StartWalk(float since)
+        {
+            otherFoot = !otherFoot;                                // every other start with the other foot
+            Flow(0.20f);
+            baseState = "Walk";
+            walkState = kit != null && (int)kit.Main < walks.Length ? walks[(int)kit.Main] : "Walk";
+            animator.PlayInFixedTime(walkState, 0, Mathf.Repeat((otherFoot ? walkLength * 0.5f : 0f) + since, walkLength));
         }
 
         private void Upper(bool on)

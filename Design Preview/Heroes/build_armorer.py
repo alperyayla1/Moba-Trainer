@@ -256,7 +256,15 @@ class Fitted(Animator):
         for s in "LR":
             x, y, z = p["hand." + s]; p["hand." + s] = (x, y, z + self.up); x, y, z = p["foot." + s]; p["foot." + s] = (x, y * self.leg + B["Shin." + s][1].y - .02, z + self.ankle)
         x, y, z = p["hips"]; p["hips"] = (x, y, z * self.leg)
-        return super().solve(p)
+        D = super().solve(p)
+        for s in "LR":                                                                       # the weapon turns in the fingers, the hand stays: (over the side, around the barrel) in degrees
+            a = p.get("twirl." + s, (0, 0)); h, t = B["Hand." + s][0], B["Hand." + s][1]; k = B["Socket." + s][0]
+            if a[0] or a[1]:
+                d = (t - h).normalized(); side = d.cross(V((0, -1, 0))).normalized()
+                D["Socket." + s] = D["Hand." + s] @ Matrix.Translation(k) @ Matrix.Rotation(math.radians(a[0]), 4, side) @ Matrix.Rotation(math.radians(a[1]), 4, d) @ Matrix.Translation(-k)
+        return D
+    def clip(self, name, length, pose, **k):
+        self.poses = {**getattr(self, "poses", {}), name: pose}; return super().clip(name, length, pose, **k)
 READY = {  # tall and side-on, left shoulder towards the enemy, weight on the right leg, eyes over the collar: right gun low beside the hip, left one held loosely in front
     "hips": (-.040, .030, -.034), "hips_r": (1, 4, -28), "spine": (-1, -3, 6), "chest": (-1, -3, 4), "neck": (1, 0, 9), "head": (2, 2, 12),
     "hand.R": (-.365, -.045, 1.085), "elbow.R": (-1, .75, .1), "aim.R": (.16, -.82, -.52), "top.R": (-.12, -.45, .88),
@@ -309,8 +317,9 @@ STANCES = {
         "hand.R": (-.330, -.330, 1.360), "elbow.R": (-1, .4, -.8), "aim.R": (-.15, -.95, .25), "top.R": (0, .25, 1),
         "foot.L": (.075, -.060, .10), "foot_r.L": (0, 0, 12), "foot.R": (-.080, .030, .10), "foot_r.R": (0, 0, -16)},
 }
+STANCE_AT = {"Longsight": (0, 1, 1), "Leech": (.35, -1, 1.1), "Anchor": (.6, 1, .8), "Cinder": (.2, -1, 1), "Halo": (.8, 1, 1.15)}                # start in the recording, mirrored, how much
 def stand(weapon):                                                                   # every weapon at another moment of the recording, so no two look alike
-    start, side, calm = {"Longsight": (0, 1, 1), "Leech": (.35, -1, 1.1), "Anchor": (.6, 1, .8), "Cinder": (.2, -1, 1), "Halo": (.8, 1, 1.15)}[weapon]
+    start, side, calm = STANCE_AT[weapon]
     def pose(f):
         p = alive({**STAND, **STANCES[weapon]}, f, start, side, calm)
         if weapon == "Halo": x, y, z = p["hand.R"]; p["hand.R"] = (x, y, z + .014 * math.sin(2 * math.pi * 3 * f / REST.n))
@@ -318,17 +327,88 @@ def stand(weapon):                                                              
     return REST.n, pose
 for w_ in STANCES: A.clip("Stand" + w_, *stand(w_), loop=True)
 
-# ---- the walk: a real one (recorded, see mocap/), the same steps for every weapon and an own way to carry each of them
+# After a while of standing: small things people do while they wait. Three for every weapon, all of them begin and end in its stance.
+def glance(side, off):                                                                # weight to the other leg, a look over the shoulder, then down at the weapon in the left hand
+    t = lambda x, y, z: (x, y * side, z * side)
+    return 112, [(16, {"hips": (.034 * side, .012, -.014), "hips_r": t(0, -4, -6), "spine": t(-1, 4, 7), "chest": t(-2, 3, 9), "neck": t(0, 0, 16), "head": t(-2, -3, 26)}, "io"),
+        (40, {"hips": (.036 * side, .012, -.014), "hips_r": t(0, -4, -8), "spine": t(-1, 4, 8), "chest": t(-2, 3, 10), "neck": t(-2, 0, 18), "head": t(-4, -4, 30)}, "io"),
+        (60, {"spine": (0, 0, 4), "chest": (2, 0, 4), "neck": (7, 0, 8), "head": (10, 4, 14), "hand.L": (.235, -.350, 1.165), "elbow.L": (1, .5, -.4), **off[0]}, "io"),
+        (84, {"spine": (0, 0, 4), "chest": (2, 0, 4), "neck": (7, 0, 9), "head": (11, 6, 15), "hand.L": (.225, -.360, 1.185), "elbow.L": (1, .5, -.4), **off[1]}, "io")], None
+OFF = ({"aim.L": (-.25, -.90, .25), "top.L": (.25, .2, 1)}, {"aim.L": (-.40, -.75, .50), "top.L": (-.55, .1, .8)})
+def turns(a, b, deg, k=0):                                                            # the weapon goes round between two frames; k = 0 over the side, 1 around the barrel
+    def f(p, x): u = min(1, max(0, (x - a) / (b - a))); v = deg * u * u * (3 - 2 * u); p["twirl.R"] = (0, v) if k else (v, 0)
+    return f
+WAIT = {
+    "Longsight": [
+        (108, [(12, {"hand.R": (-.215, -.330, 1.270), "aim.R": (-.05, -.35, .95), "top.R": (-.9, -.35, 0), "head": (4, 0, 2)}, "io"),                              # takes aim, follows something, lowers the rifle again
+            (26, {"hand.R": (-.110, -.465, 1.425), "aim.R": (.01, -1, .02), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "hips_r": (2, 2, -10), "spine": (1, -1, 4), "chest": (1, 0, 4), "neck": (0, 0, -8), "head": (1, 7, -14)}, "io"),
+            (46, {"hand.R": (-.110, -.465, 1.430), "aim.R": (.01, -1, .03), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "hips_r": (2, 2, -4), "spine": (1, -1, 10), "chest": (1, 0, 11), "neck": (0, 0, -8), "head": (1, 7, -14)}, "io"),
+            (72, {"hand.R": (-.110, -.465, 1.420), "aim.R": (.01, -1, .01), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "hips_r": (2, 2, -14), "spine": (1, -1, -4), "chest": (1, 0, -6), "neck": (0, 0, -8), "head": (1, 7, -14)}, "io"),
+            (88, {"hand.R": (-.225, -.330, 1.260), "aim.R": (-.05, -.40, .92), "top.R": (-.9, -.35, 0), "head": (6, 0, 6)}, "io")], None),
+        (116, [(12, {"hand.R": (-.260, -.310, 1.260), "aim.R": (-.15, .05, 1), "chest": (-3, -2, 0)}, "io"),                                                       # lays the rifle over the shoulder, weight on the other leg
+            (24, {"hand.R": (-.235, -.265, 1.265), "aim.R": (-.18, .84, .52), "top.R": (0, -.52, .84), "elbow.R": (-.5, .15, -1), "hips": (.034, .012, -.014), "hips_r": (0, -4, -8), "spine": (-1, 4, 2), "chest": (-2, 3, 2), "neck": (0, 0, 10), "head": (0, 0, 16)}, "io"),
+            (56, {"hand.R": (-.235, -.265, 1.258), "aim.R": (-.18, .86, .50), "top.R": (0, -.50, .86), "elbow.R": (-.5, .15, -1), "hips": (.038, .012, -.015), "hips_r": (0, -4, -10), "spine": (-1, 4, 3), "chest": (-2, 3, 4), "neck": (-3, 0, 16), "head": (-5, -4, 26)}, "io"),
+            (84, {"hand.R": (-.235, -.265, 1.262), "aim.R": (-.18, .84, .52), "top.R": (0, -.52, .84), "elbow.R": (-.5, .15, -1), "hips": (.034, .012, -.014), "hips_r": (0, -4, -12), "spine": (-1, 4, 0), "chest": (-2, 3, -4), "neck": (0, 0, -4), "head": (0, 0, -8)}, "io"),
+            (100, {"hand.R": (-.280, -.280, 1.220), "aim.R": (-.12, .10, 1)}, "io")], None), glance(1, OFF)],
+    "Leech": [
+        (76, [(10, {"hand.R": (-.300, -.375, 1.235), "aim.R": (.05, -.95, .30), "top.R": (0, .30, .95), "neck": (4, 0, -10), "head": (8, 0, -14)}, "io"),           # twirls the blade around the finger, twice
+            (24, {"hand.R": (-.290, -.390, 1.270), "aim.R": (.05, -.95, .30), "top.R": (0, .30, .95), "neck": (4, 0, -10), "head": (8, 0, -14)}, "io"),
+            (38, {"hand.R": (-.300, -.375, 1.235), "aim.R": (.05, -.95, .30), "top.R": (0, .30, .95), "neck": (4, 0, -10), "head": (8, 0, -14)}, "io"),
+            (52, {"hand.R": (-.290, -.310, 1.420), "aim.R": (.10, -.35, .95), "top.R": (.1, .95, .35), "neck": (0, 0, -4), "head": (-2, 6, -4)}, "io")], turns(8, 42, 720)),
+        (100, [(20, {"hand.R": (-.120, -.400, 1.420), "elbow.R": (-1, .2, -.9), "aim.R": (.70, -.40, .60), "top.R": (.30, .85, .20), "chest": (1, 0, 2), "neck": (3, 0, -4), "head": (7, -4, -6)}, "io"),   # looks along the edge
+            (44, {"hand.R": (-.130, -.390, 1.440), "elbow.R": (-1, .2, -.9), "aim.R": (.35, -.25, .90), "top.R": (.70, .60, .10), "chest": (1, 0, 0), "neck": (2, 0, -4), "head": (4, 5, -8)}, "io"),
+            (68, {"hand.R": (-.130, -.410, 1.400), "elbow.R": (-1, .2, -.9), "aim.R": (.85, -.45, .25), "top.R": (.10, .60, .80), "chest": (2, 0, 3), "neck": (4, 0, -4), "head": (9, -3, -4)}, "io")], None), glance(-1, OFF)],
+    "Anchor": [
+        (122, [(10, {"hips": (-.010, .020, -.075), "chest": (6, -2, 0), "spine": (3, -3, 1), "head": (6, 0, 0), "hand.R": (-.350, -.100, .990)}, "io"),              # heaves the cannon onto the shoulder and lets it down again
+            (25, {"hips": (.010, .015, -.018), "hips_r": (0, -2, -4), "chest": (-6, 2, 4), "spine": (-3, 2, 2), "hand.R": (-.290, -.250, 1.420), "elbow.R": (-1, .1, -.8), "aim.R": (-.10, -.05, 1), "top.R": (0, -1, 0), "clav.R": (0, 8, 0)}, "io"),
+            (34, {"hips": (.016, .015, -.034), "hips_r": (0, -2, -4), "chest": (-1, 3, 3), "spine": (-1, 3, 2), "hand.R": (-.245, -.245, 1.330), "elbow.R": (-1, .1, -.9), "aim.R": (-.12, .80, .60), "top.R": (0, -.60, .80), "clav.R": (0, -3, 0), "neck": (0, 0, 6), "head": (0, 0, 10)}, "io"),
+            (62, {"hips": (.018, .015, -.030), "hips_r": (0, -2, -5), "chest": (-2, 3, 5), "spine": (-1, 3, 3), "hand.R": (-.245, -.245, 1.338), "elbow.R": (-1, .1, -.9), "aim.R": (-.12, .80, .60), "top.R": (0, -.60, .80), "neck": (-2, 0, 14), "head": (-3, -4, 24)}, "io"),
+            (82, {"hips": (.010, .015, -.028), "chest": (-3, 0, 0), "hand.R": (-.320, -.330, 1.330), "aim.R": (-.05, -.45, .90), "top.R": (0, -.90, -.45), "elbow.R": (-1, .3, -.7), "head": (4, 0, -4)}, "io"),
+            (96, {"hips": (-.012, .030, -.078), "chest": (7, -3, -2), "spine": (3, -3, 0), "hand.R": (-.350, -.130, .985), "aim.R": (.02, -.60, -.80), "top.R": (0, -.80, .60), "head": (5, 2, 0)}, "io")], None),
+        (104, [(20, {"hand.R": (-.225, -.360, 1.200), "elbow.R": (-1, .6, -.5), "aim.R": (.30, -.85, .40), "top.R": (.05, .40, .90), "hand.L": (.090, -.360, 1.300), "elbow.L": (1, .2, -.6), "aim.L": (-.70, -.55, .45), "top.L": (.2, .3, .9), "chest": (4, 0, 2), "neck": (6, 0, 0), "head": (10, 0, -6)}, "io"),   # lifts it and looks the coil over
+            (46, {"hand.R": (-.215, -.375, 1.225), "elbow.R": (-1, .6, -.5), "aim.R": (.45, -.80, .45), "top.R": (-.50, .20, .80), "hand.L": (.080, -.365, 1.310), "elbow.L": (1, .2, -.6), "aim.L": (-.70, -.55, .45), "top.L": (.2, .3, .9), "chest": (4, 0, 4), "neck": (6, 0, -2), "head": (10, 7, -8)}, "io"),
+            (70, {"hand.R": (-.235, -.350, 1.190), "elbow.R": (-1, .6, -.5), "aim.R": (.15, -.92, .30), "top.R": (.45, .20, .85), "hand.L": (.100, -.350, 1.290), "elbow.L": (1, .2, -.6), "aim.L": (-.70, -.55, .45), "top.L": (.2, .3, .9), "chest": (4, 0, 0), "neck": (6, 0, 2), "head": (9, -5, -2)}, "io")], None), glance(1, OFF)],
+    "Cinder": [
+        (84, [(12, {"hand.R": (-.280, -.360, 1.400), "aim.R": (-.05, -.10, 1), "top.R": (0, -1, -.1), "chest": (-3, 0, 2)}, "io"),                                  # off the shoulder, once around the hand and back
+            (22, {"hand.R": (-.285, -.420, 1.210), "aim.R": (.05, -.98, .05), "top.R": (0, .05, 1), "elbow.R": (-1, .4, -.6), "chest": (3, 0, 4), "hips": (-.020, .005, -.050), "head": (7, 0, 4)}, "io"),
+            (42, {"hand.R": (-.285, -.420, 1.220), "aim.R": (.05, -.98, .05), "top.R": (0, .05, 1), "elbow.R": (-1, .4, -.6), "chest": (2, 0, 3), "hips": (-.022, .006, -.046), "head": (6, 0, 3)}, "io"),
+            (60, {"hand.R": (-.275, -.350, 1.420), "aim.R": (-.08, -.05, 1), "top.R": (0, -1, -.05), "chest": (-4, 0, 5), "head": (-2, 0, 10)}, "io")], turns(20, 46, 360)),
+        (102, [(20, {"hand.R": (-.170, -.420, 1.300), "elbow.R": (-1, .4, -.7), "aim.R": (.30, -.60, .75), "top.R": (-.2, .75, .60), "chest": (2, 0, 2), "neck": (5, 0, 0), "head": (8, 5, 0)}, "io"),      # checks the pilot flame
+            (48, {"hand.R": (-.160, -.430, 1.330), "elbow.R": (-1, .4, -.7), "aim.R": (.45, -.45, .78), "top.R": (.25, .85, .40), "chest": (1, 0, 4), "neck": (4, 0, 0), "head": (5, -5, -2)}, "io"),
+            (72, {"hand.R": (-.190, -.410, 1.290), "elbow.R": (-1, .4, -.7), "aim.R": (.15, -.70, .70), "top.R": (-.4, .60, .70), "chest": (2, 0, 1), "neck": (5, 0, 2), "head": (8, 3, 2)}, "io")], None), glance(1, OFF)],
+    "Halo": [
+        (110, [(16, {"hand.R": (-.280, -.400, 1.420), "aim.R": (-.05, -.98, .15), "top.R": (0, .15, 1), "neck": (0, 0, -6), "head": (2, 0, -10)}, "io"),             # lets the disc spin on the hand
+            (36, {"hand.R": (-.240, -.410, 1.480), "aim.R": (.05, -.96, .25), "top.R": (0, .25, 1), "neck": (-2, 0, -6), "head": (-3, 3, -10)}, "io"),
+            (56, {"hand.R": (-.270, -.420, 1.440), "aim.R": (-.05, -.98, .10), "top.R": (0, .10, 1), "neck": (0, 0, -6), "head": (1, -3, -10)}, "io"),
+            (78, {"hand.R": (-.300, -.390, 1.400), "aim.R": (-.10, -.97, .18), "top.R": (0, .18, 1), "neck": (0, 0, -5), "head": (2, 0, -8)}, "io")], turns(6, 96, 1440, 1)),
+        (92, [(18, {"hand.R": (-.440, -.110, 1.300), "elbow.R": (-.9, .7, -.3), "aim.R": (-.90, -.40, .10), "top.R": (0, .1, 1), "hips": (-.030, .010, -.030), "spine": (0, -3, -10), "chest": (0, -3, -14), "neck": (0, 0, 8), "head": (2, 0, 14)}, "io"),   # a slow throw into the air
+            (36, {"hand.R": (.040, -.460, 1.340), "elbow.R": (-1, .1, -.6), "aim.R": (.45, -.90, .10), "top.R": (0, .1, 1), "hips": (.010, -.010, -.036), "hips_r": (2, 0, 14), "spine": (2, 2, 7), "chest": (3, 2, 11), "neck": (0, 0, -8), "head": (2, 0, -14)}, "io"),
+            (50, {"hand.R": (.050, -.440, 1.370), "elbow.R": (-1, .1, -.6), "aim.R": (.52, -.85, .15), "top.R": (0, .15, 1), "hips": (.008, -.006, -.030), "hips_r": (2, 0, 14), "spine": (1, 2, 7), "chest": (2, 2, 12), "neck": (0, 0, -8), "head": (0, 0, -14)}, "io"),
+            (70, {"hand.R": (-.260, -.390, 1.390), "aim.R": (-.05, -.97, .20), "top.R": (0, .2, 1)}, "io")], turns(10, 60, 720, 1)), glance(-1, OFF)],
+}
+def wait(weapon, i):
+    n, keys, extra = WAIT[weapon][i]; _, still = stand(weapon); base = {**STAND, **STANCES[weapon]}; go = keyed([(0, {}, "io")] + keys + [(n, {}, "io")], base); side = -1 if weapon in ("Leech", "Cinder") else 1
+    def pose(f):
+        p = alive(dict(go(f)), f, STANCE_AT[weapon][0], side, STANCE_AT[weapon][2] * .6, .25)
+        if extra: extra(p, f)
+        return p
+    return n, pose
+for w_ in WAIT:
+    for i_ in range(3): A.clip("Idle%s%d" % (w_, i_ + 1), *wait(w_, i_))
+
+# ---- the walk: a real one (recorded, see mocap/), the same steps for every weapon and an own way to carry each of them.
+# He walks fast: the whole body leans forward from the ankles with a straight back, the hips are ahead of the feet and the head is always ahead of the hips.
+MIDDLE = int(STEPS.ground["L"][0]) + 5                                                # frame 0 of the clip: the left foot stands under the body, the right one passes it; so he can set off from standing
 print("WALK", STEPS.info, "speed %.4f" % STEPS.speed)
 SHOULDER = {s: B["UpperArm." + s][0] - V((0, 0, Fitted.up)) for s in "LR"}
 # hand: seen from the shoulder; swing: how much of the recorded arm swing is left; the weapon follows the hand a moment later
-HANG = dict(hand=(.105, -.040, -.500), elbow=(.75, 1, 0), aim=(.06, -.50, -.86), top=(.05, -.86, .50), swing=.62, sway=26)
+HANG = dict(hand=(.135, -.215, -.400), elbow=(.8, .8, -.1), aim=(.22, -.82, -.52), top=(.05, -.52, .82), swing=.46, sway=16)                       # the free hand floats in front of the body
 CARRY = {
-    "Longsight": dict(hand=(.040, -.270, -.175), elbow=(.35, .15, -1), aim=(.16, .80, .58), top=(0, -.58, .80), swing=.10, sway=5, turn=-4),       # over the shoulder
-    "Leech": dict(HANG, aim=(.08, -.62, -.78), top=(.05, -.78, .62), swing=.66, sway=30),                                                              # loose in the hand, swings along
-    "Anchor": dict(HANG, hand=(.150, -.020, -.500), aim=(-.02, -.62, -.78), top=(0, -.78, .62), swing=.22, sway=7, tilt=5, turn=-5, low=.012),        # heavy: the arm stays long, the back holds against it
-    "Cinder": dict(hand=(.175, -.120, -.420), elbow=(1, .9, 0), aim=(-.10, -.93, -.36), top=(-.05, -.36, .93), swing=.26, sway=9, turn=-8),           # low beside the hip, the pilot flame to the front
-    "Halo": dict(hand=(.130, -.300, -.330), elbow=(1, .7, -.3), aim=(.12, -.97, .10), top=(0, .10, 1), swing=.24, sway=8),                              # the disc floats on the open hand
+    "Longsight": dict(hand=(.050, -.265, -.185), elbow=(.55, .15, -1), aim=(.20, .82, .54), top=(0, -.54, .82), swing=.12, sway=6, turn=-5),       # over the shoulder
+    "Leech": dict(hand=(.165, .060, -.480), elbow=(.6, 1, 0), aim=(.16, .22, -.96), top=(.05, -.96, -.22), swing=.44, sway=20, turn=-5),             # low beside the hip, the blade trails behind
+    "Anchor": dict(hand=(.170, .050, -.490), elbow=(.6, 1, 0), aim=(.06, -.30, -.95), top=(0, -.95, .30), swing=.24, sway=8, tilt=5, turn=-7, low=.012),        # heavy: the arm stays long and trails, the back holds against it
+    "Cinder": dict(hand=(.185, -.030, -.440), elbow=(1, .9, 0), aim=(-.04, -.93, -.37), top=(-.05, -.37, .93), swing=.28, sway=9, turn=-9),           # beside the hip, the pilot flame to the front
+    "Halo": dict(hand=(.200, -.170, -.350), elbow=(1, .7, -.3), aim=(.34, -.93, .08), top=(0, .08, 1), swing=.28, sway=9),                              # the disc floats on the open hand
 }
 def spin(v, a): c, s = math.cos(a), math.sin(a); return (v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c)                              # around the shoulder line
 def carry(p, f, s, c):
@@ -337,12 +417,12 @@ def carry(p, f, s, c):
     if h.length > L: h = h * (L / h.length)
     p["hand." + s] = tuple(SHOULDER[s] + V((sg * h.x, h.y, h.z))); p["elbow." + s] = m(c["elbow"])
     a = -math.radians(c["sway"]) * late / .22; p["aim." + s] = m(spin(c["aim"], a)); p["top." + s] = m(spin(c["top"], a))
-    p["clav." + s] = (0, sg * (-1.5 + 5 * w[2]), sg * 0 + 11 * sg * -w[1] * c["swing"])
+    p["clav." + s] = (0, sg * (-1.5 + 5 * w[2]), 13 * sg * -w[1] * min(1.0, c["swing"]))
 def walk(weapon):
     c = CARRY[weapon]; tilt, turn = c.get("tilt", 0), c.get("turn", 0)
     def pose(f):
-        p = dict(BASE); p.update(STEPS.legs(f, Fitted, low=.006 + c.get("low", 0), bounce=.95, sway=.75, ahead=-.050, reach=.990)); pel, che, hd = STEPS.wave("pelvis", f), STEPS.wave("chest", f), STEPS.wave("head", f)
-        hips = np.array((-3, 0, turn * .4)) + pel * (.6, .42, .9); chest = np.array((-1, tilt * -.8, turn)) + che * (.55, .55, .80); head = np.array((5, 0, turn * .2)) + hd * (.35, .30, .35)
+        f += MIDDLE; p = dict(BASE); p.update(STEPS.legs(f, Fitted, low=.010 + c.get("low", 0), bounce=.95, sway=.75, ahead=.045, reach=.990)); pel, che, hd = STEPS.wave("pelvis", f), STEPS.wave("chest", f), STEPS.wave("head", f)
+        hips = np.array((8, 0, turn * .4)) + pel * (.5, .42, .95); chest = np.array((17, tilt * -.8, turn)) + che * (.45, .55, .85); head = np.array((7, 0, turn * .2)) + hd * (.30, .30, .30)
         p["hips_r"] = tuple(hips); p["spine"] = tuple((chest - hips) * .5); p["chest"] = tuple((chest - hips) * .5); p["neck"] = tuple((head - chest) * .45); p["head"] = tuple((head - chest) * .55)
         carry(p, f, "R", c); carry(p, f, "L", HANG); return p
     return pose
@@ -372,8 +452,8 @@ def barrage(f):                                                                 
 A.clip("Barrage", 14, barrage, loop=True)
 
 A.clip("Shackle", 22, keyed([(0, {}, "io"),
-    (5, {"hand.R": (-.27, .02, 1.80), "aim.R": (-.05, .25, 1), "top.R": (0, 1, 0), "elbow.R": (-1, .2, 0), "hand.L": (.27, -.36, 1.32), "aim.L": (0, -1, .1), "top.L": (0, 0, 1), "chest": (-12, 0, -16), "hips": (0, .05, -.01), "head": (6, 0, 10)}, "out"),
-    (7, {"hand.R": (-.06, -.47, 1.10), "aim.R": (.05, -.75, -.7), "top.R": (0, -.6, .7), "elbow.R": (-1, .3, -.2), "hand.L": (.32, .02, 1.12), "chest": (22, 0, 18), "spine": (10, 0, 6), "hips": (0, -.09, -.17), "head": (-14, 0, -10)}, "snap"),
+    (4, {"hand.R": (-.27, .02, 1.80), "aim.R": (-.05, .25, 1), "top.R": (0, 1, 0), "elbow.R": (-.55, 1, -.2), "hand.L": (.27, -.36, 1.32), "aim.L": (0, -1, .1), "top.L": (0, 0, 1), "chest": (-12, 0, -16), "hips": (0, .05, -.01), "head": (6, 0, 10)}, "io"),
+    (7, {"hand.R": (-.06, -.47, 1.10), "aim.R": (.05, -.75, -.7), "top.R": (0, -.6, .7), "elbow.R": (-1, .3, -.2), "hand.L": (.32, .02, 1.12), "chest": (22, 0, 18), "spine": (10, 0, 6), "hips": (0, -.09, -.17), "head": (-14, 0, -10)}, "io"),                         # three frames down, so the eye can follow the slam
     (12, {"hand.R": (-.07, -.45, 1.08), "aim.R": (.05, -.7, -.75), "top.R": (0, -.6, .7), "elbow.R": (-1, .3, -.2), "hand.L": (.32, .02, 1.12), "chest": (20, 0, 15), "spine": (10, 0, 6), "hips": (0, -.08, -.16), "head": (-14, 0, -10)}, "io"), (22, {}, "io")], BASE))
 FAN = {"fix.R": (.5, 0, 0), "top.R": (0, 0, 1), "elbow.R": (-1, .3, -.6)}
 A.clip("FanFire", 22, keyed([(0, {}, "io"),
@@ -395,6 +475,36 @@ DOWN = {"hips": (0, .10, -.80), "hips_r": (-82, 0, 10), "spine": (-4, 0, 4), "ch
 A.clip("Death", 34, keyed([(0, {}, "io"), (6, {"hips": (0, .06, -.12), "chest": (-14, 6, -12), "head": (16, -8, 8)}, "snap"),
     (15, {"hips": (0, .05, -.46), "hips_r": (-6, 0, 12), "chest": (18, 0, 6), "spine": (12, 0, 0), "head": (20, 0, 0), "foot.R": (-.16, .24, .14), "foot_r.R": (45, 0, -10), "foot.L": (.15, -.20, .10), "hand.R": (-.32, -.16, 1.06), "hand.L": (.32, -.16, 1.04)}, "in"),
     (25, DOWN, "in"), (28, up(DOWN, {"hips": (0, .10, -.775)}), "out"), (34, DOWN, "io")], BASE))
+
+# From a shot or a skill straight into the walk, for every weapon. The clip begins at the moment of the shot, on top of the walking legs: the recoil
+# plays out while chest, arm and weapon leave the aim one after the other and swing round into the way this weapon is carried. The last frame is the
+# walk itself at the same step, so nothing has to be blended there. One clip for every foot the walk can begin with (the barrage, fired on the move: four).
+SKILL = {"Longsight": ("LongShot", 10), "Leech": ("Barrage", 0), "Anchor": ("Shackle", 7), "Cinder": ("FanFire", 6), "Halo": ("Sentry", 8)}
+ROUND = {  # on the way: (hand, muzzle) pushed outwards, so the weapon swings round the body and not through it
+    "Longsight": ((-.10, -.02, .05), (-.35, -.15, 1.1)), "Leech": ((-.12, 0, -.06), (-.55, 0, -.35)), "Anchor": ((-.13, -.04, .02), (-.45, -.20, -.15)),
+    "Cinder": ((-.11, 0, -.03), (-.50, 0, .30)), "Halo": ((-.14, .02, .06), (-.80, .10, .15))}
+def to_run(weapon, name, hit, n, begin, late=0):
+    go, last = walk(weapon), 13 if name == "Barrage" else None; push, swing = ROUND[weapon]; heavy = 2 if weapon == "Anchor" else 0
+    ease = lambda f, a, b: (lambda t: t * t * t * (t * (6 * t - 15) + 10))(min(1.0, max(0.0, (f - a) / (b - a))))
+    def pose(f):
+        src = A.poses[name]; a = src((hit + f) % 14) if last else src(min(hit + f, A.clips[name][0] if name in A.clips else hit + f)); b = go((begin + f) % STEPS.n); p = dict(b)
+        w = {"body": ease(f, late, n * .62 + late), "head": ease(f, late, n * .50 + late), "hand": ease(f, late + 1, n * .84), "aim": ease(f, late + 2 + heavy, n)}
+        turn = [(x - y) * .5 for x, y in zip(a["hips_r"], b["hips_r"])]                # the hips belong to the walk already: what they turned before is left to the spine
+        for k in ("spine", "chest"): p[k] = tuple((x + t) * (1 - w["body"]) + y * w["body"] for x, t, y in zip(a[k], turn, b[k]))
+        mix_ = lambda k, u: tuple(x * (1 - u) + y * u for x, y in zip(a[k], b[k]))
+        for k in ("neck", "head"): p[k] = mix_(k, w["head"])
+        for s in "LR":
+            p["clav." + s] = mix_("clav." + s, w["body"])
+            for k in ("hand.", "elbow.", "fix."): p[k + s] = mix_(k + s, w["hand"])
+            for k in ("aim.", "top."): p[k + s] = mix_(k + s, w["aim"])
+        up_, ar = math.sin(math.pi * w["hand"]), math.sin(math.pi * w["aim"]); add = lambda k, d, u: p.__setitem__(k, tuple(x + y * u for x, y in zip(p[k], d)))
+        add("hand.R", push, up_); add("aim.R", swing, ar); add("chest", (3, 0, -7), math.sin(math.pi * w["body"]))
+        return p
+    return n, pose
+for w_ in CARRY:
+    for i_ in range(2): A.clip("AttackToRun%s%d" % (w_, i_), *to_run(w_, "Attack", 6, 17, i_ * STEPS.n // 2))
+    c_, h_ = SKILL[w_]; k_ = 4 if c_ == "Barrage" else 2
+    for i_ in range(k_): A.clip("SkillToRun%s%d" % (w_, i_), *to_run(w_, c_, h_, 22, i_ * STEPS.n // k_, late={"Barrage": 0, "FanFire": 6}.get(c_, 3)))
 
 def layout(size=2048):
     """Large clean pieces instead of thousands of splinters, so the picture stays sharp from far away. The face gets the most room."""

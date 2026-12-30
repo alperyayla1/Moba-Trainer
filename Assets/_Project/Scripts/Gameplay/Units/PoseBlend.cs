@@ -43,6 +43,8 @@ namespace MobaTrainer.Gameplay
                 foreach (Transform bone in r.bones)
                     for (Transform t = bone; t != null && t != transform && seen.Add(t); t = t.parent)
                         joints.Add(new Joint { t = t, moves = t.name == "Hips" || t.name.StartsWith("Float") });
+            foreach (Transform t in GetComponentsInChildren<Transform>(true))                      // a weapon turning in the fingers has no skin of its own
+                if (t.name.StartsWith("Socket") && seen.Add(t)) joints.Add(new Joint { t = t });
         }
 
         private void OnEnable()

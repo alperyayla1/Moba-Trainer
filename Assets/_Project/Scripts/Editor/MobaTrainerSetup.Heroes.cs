@@ -190,13 +190,14 @@ namespace MobaTrainer.EditorTools
                 foreach (KeyValuePair<string, AnimationClip> c in clips)
                 {
                     bool stance = c.Key.StartsWith(StancePrefix), walk = c.Key.StartsWith(WalkPrefix), action = c.Key != "Idle" && !walk && !stance;
-                    if (layer == 1 && (walk || stance)) continue;
+                    bool toRun = c.Key.Contains("ToRun"), wait = action && c.Key.StartsWith("Idle");       // only over walking legs / only on the whole body
+                    if (layer == 1 ? walk || stance || wait : toRun) continue;
                     AnimatorState s = sm.AddState(c.Key);
                     s.motion = c.Value;
                     if (action || walk)
                     {
                         s.speedParameterActive = true;
-                        s.speedParameter = action ? HeroAnimator.ActionSpeed : HeroAnimator.WalkSpeed;
+                        s.speedParameter = action && !toRun ? HeroAnimator.ActionSpeed : HeroAnimator.WalkSpeed;
                     }
                     if (c.Key == "Idle") sm.defaultState = s;
                 }
