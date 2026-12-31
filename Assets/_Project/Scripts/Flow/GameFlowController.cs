@@ -225,6 +225,7 @@ namespace MobaTrainer.Flow
             string mode = activeScenario != null ? activeScenario.Id : "skillshot";
             ReturnToMenu();
             mainMenu.Hide(true);
+            drillsPanel.Hide(true);
             statsPanel.ShowMode(mode);
         }
 
@@ -269,7 +270,7 @@ namespace MobaTrainer.Flow
             BeginRun();
             hud.SetTitle(string.Empty, string.Empty);
             hud.SetStatsProvider(null);
-            hud.SetCounters(scenario);
+            hud.SetCounters(scenario.ShowCounters ? scenario : null);
             hud.Show();
             hud.ResetSlots();
         }
@@ -408,8 +409,18 @@ namespace MobaTrainer.Flow
             hud.Hide();
             hud.SetStatsProvider(null);
             hud.SetCounters(null);
+            bool fromAim = activeScenario is AimScenario;
             EnterMenuWorld();
-            mainMenu.Show();
+            if (!fromAim)
+            {
+                mainMenu.Show();
+                return;
+            }
+            // Back to the list of aim drills, to pick the next one or another level.
+            activeScenario = null;
+            mainMenu.Hide(true);
+            drillsPanel.Show();
+            drillsPanel.OpenAim();
         }
 
         public void OpenSettings()

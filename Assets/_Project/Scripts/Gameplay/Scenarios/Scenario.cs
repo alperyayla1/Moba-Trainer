@@ -54,6 +54,8 @@ namespace MobaTrainer.Gameplay
         public virtual bool UsesPlayerControl => true;
         /// <summary>True for first-person aim drills: the cursor is locked and hidden and the mouse turns the view.</summary>
         public virtual bool MouseLook => false;
+        /// <summary>False for drills that show their score themselves (no hits / misses / time pills).</summary>
+        public virtual bool ShowCounters => true;
 
         public bool Running { get; private set; }
         /// <summary>0→1 over the run (endless: over the first 60 s), used for difficulty ramps.</summary>

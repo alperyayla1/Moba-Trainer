@@ -6,6 +6,7 @@ using MobaTrainer.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -16,7 +17,9 @@ namespace MobaTrainer.Gameplay
     /// <summary>
     /// First-person aim drills (60 s, levels 1-10, all open), the same five as in our 1vs1 game: click still or
     /// moving targets, or hold fire and stay on them. The mouse turns the view; targets sit on a sphere around
-    /// the eye and hits are exact ray-sphere tests. Everything lives in a small room far below the arena.
+    /// the eye and hits are exact ray-sphere tests. Mouse events are taken one by one, in the order they came in, so
+    /// a click counts exactly where the crosshair was at that moment, however fast the flick and whatever the frame
+    /// rate. Everything lives in a small room far below the arena.
     /// Clicking scores 100 per hit × accuracy, tracking 10 per tick on target (20 ticks a second),
     /// switching 100 per target plus 4 per tick.
     /// </summary>
@@ -50,21 +53,35 @@ namespace MobaTrainer.Gameplay
             public Color shown;
         }
 
+        /// <summary>A target that was just hit: shrinks away in a moment.</summary>
+        private class Pop
+        {
+            public GameObject go;
+            public Renderer renderer;
+            public float started = -1f;
+        }
+
         private readonly List<Target> targets = new List<Target>();
         private MaterialPropertyBlock block;
         private GameObject room;
         private Camera view, arenaCamera;
         private int arenaMask;
         private RectTransform crosshair;
-        private TextMeshProUGUI scoreText;
-        private int shownScore = -1, shownAccuracy = -1;
-        private float yaw, pitch, trackTime, nextTick;
+        private readonly List<Image> arms = new List<Image>();
+        private TextMeshProUGUI scoreText, timeText;
+        private int shownScore = -1, shownAccuracy = -1, shownSeconds = -1;
+        private float yaw, pitch, trackTime, nextTick, flash;
         private int shots, hits, expired, kills;
+        private readonly List<Pop> pops = new List<Pop>();
+        private readonly List<Vector2> clicks = new List<Vector2>();     // where the view was at each click since the last frame
+        private bool listening, wasDown, held;
+        private int lookFrame = -1;                                      // the first frame the mouse was locked
 
         public override string Id => DrillProgress.AimIds[(int)kind];
         public override string Title => Name(kind);
         public override bool UsesPlayerControl => false;
         public override bool MouseLook => true;
+        public override bool ShowCounters => false;                      // has its own score and clock at the top
         public override int Hits => kind == AimKind.TargetSwitching ? kills : hits;
         public override int Misses => shots - hits + expired;
 
@@ -183,8 +200,13 @@ namespace MobaTrainer.Gameplay
         {
             HideEnemiesFrom(0);
             shots = hits = expired = kills = 0;
-            trackTime = yaw = pitch = 0f;
-            shownScore = shownAccuracy = -1;
+            trackTime = yaw = pitch = flash = 0f;
+            shownScore = shownAccuracy = shownSeconds = -1;
+            clicks.Clear();
+            held = false;
+            wasDown = Mouse.current != null && Mouse.current.leftButton.isPressed;     // the click that started the drill isn't a shot
+            Listen(true);
+            SettingsManager.Instance?.SetFastFrames(true);
             BuildRoom();
             BuildUi();
             for (int i = 0; i < Count; i++) targets.Add(NewTarget());
@@ -195,32 +217,82 @@ namespace MobaTrainer.Gameplay
         protected override void OnStart()
         {
             ShowTargets(true);
+            clicks.Clear();
             foreach (Target t in targets) t.born = Time.time;
+        }
+
+        /// <summary>The mouse belongs to the view now (not in a menu, not in the first frames after locking it, when the
+        /// jump to the middle of the window could still come in as movement).</summary>
+        private bool Looking
+        {
+            get
+            {
+                MobaTrainer.Input.CursorService cursor = MobaTrainer.Input.CursorService.Instance;
+                bool on = Time.timeScale > 0f && cursor != null && cursor.LookMode;
+                if (!on) lookFrame = -1;
+                else if (lookFrame < 0) lookFrame = Time.frameCount;
+                return on && Time.frameCount - lookFrame >= 2;
+            }
         }
 
         protected override void Update()
         {
-            if (Time.timeScale > 0f && MobaTrainer.Input.CursorService.Instance != null && MobaTrainer.Input.CursorService.Instance.LookMode) Look();
+            if (!Looking)
+            {
+                clicks.Clear();
+                held = false;
+            }
+            Look();
             base.Update();
+            if (!Running) clicks.Clear();
+            Effects();
         }
 
-        /// <summary>Raw mouse movement, no smoothing and no acceleration.</summary>
+        private void Listen(bool on)
+        {
+            if (listening == on) return;
+            listening = on;
+            if (on) InputSystem.onEvent += OnMouse;
+            else InputSystem.onEvent -= OnMouse;
+        }
+
+        /// <summary>Every mouse event as it comes in. Raw movement: no smoothing, no acceleration.</summary>
+        private void OnMouse(InputEventPtr e, InputDevice device)
+        {
+            if (!(device is Mouse mouse) || (!e.IsA<StateEvent>() && !e.IsA<DeltaStateEvent>())) return;
+            bool looking = Looking;
+            if (looking && mouse.delta.ReadUnprocessedValueFromEvent(e, out Vector2 d))
+            {
+                float scale = SettingsManager.Current.aimSensitivity * DegreesPerCount;
+                yaw = Mathf.Repeat(yaw + d.x * scale + 180f, 360f) - 180f;
+                pitch = Mathf.Clamp(pitch + d.y * scale, -89f, 89f);
+            }
+            if (!mouse.leftButton.ReadUnprocessedValueFromEvent(e, out float button)) return;
+            bool down = button > 0.5f;
+            if (looking && down && !wasDown) clicks.Add(new Vector2(yaw, pitch));
+            // A button that was already down when the drill took over the mouse has to be let go first.
+            held = looking && down && (held || !wasDown);
+            wasDown = down;
+        }
+
         private void Look()
         {
-            Vector2 d = Mouse.current != null ? Mouse.current.delta.ReadValue() : Vector2.zero;
-            float scale = SettingsManager.Current.aimSensitivity * DegreesPerCount;
-            yaw = Mathf.Repeat(yaw + d.x * scale + 180f, 360f) - 180f;
-            pitch = Mathf.Clamp(pitch + d.y * scale, -89f, 89f);
             if (view != null) view.transform.rotation = Quaternion.Euler(-pitch, yaw, 0f);
         }
 
         protected override void OnTick(float dt)
         {
+            // Shots are checked against the targets where they were on screen, then the targets move on.
+            if (Tracking) Track(dt);
+            else Click();
             Move(dt);
-            Mouse mouse = Mouse.current;
-            if (Tracking) Track(dt, mouse != null && mouse.leftButton.isPressed);
-            else Click(mouse != null && mouse.leftButton.wasPressedThisFrame);
 
+            int seconds = Mathf.CeilToInt(IsEndless ? elapsed : Mathf.Max(0f, runDuration - elapsed));
+            if (timeText != null && seconds != shownSeconds)
+            {
+                shownSeconds = seconds;
+                timeText.SetText("{0}:{1:00}", seconds / 60, seconds % 60);
+            }
             int score = Score, accuracy = Mathf.RoundToInt(Accuracy * 100f);
             if (scoreText == null || (score == shownScore && accuracy == shownAccuracy)) return;
             shownScore = score;
@@ -253,18 +325,24 @@ namespace MobaTrainer.Gameplay
         protected override void OnDisable()
         {
             base.OnDisable();
+            Listen(false);
+            SettingsManager.Instance?.SetFastFrames(false);
             foreach (Target t in targets) if (t.go != null) Destroy(t.go);
             targets.Clear();
+            foreach (Pop p in pops) if (p.go != null) Destroy(p.go);
+            pops.Clear();
+            arms.Clear();
             if (room != null) room.SetActive(false);
             if (arenaCamera != null) { arenaCamera.cullingMask = arenaMask; arenaCamera = null; }
             if (crosshair != null) Destroy(crosshair.gameObject);
             if (scoreText != null) Destroy(scoreText.gameObject);
+            if (timeText != null) Destroy(timeText.gameObject);
             if (hud != null) hud.SetHeroBar(true);
         }
 
         // ------------------------------------------------------------------ clicking and tracking
 
-        private void Click(bool pressed)
+        private void Click()
         {
             if (Lifetime > 0f)
             {
@@ -275,18 +353,23 @@ namespace MobaTrainer.Gameplay
                     Place(t, false);
                 }
             }
-            if (!pressed) return;
-            shots++;
-            Target hit = UnderCrosshair();
-            GameSfx.Play(hit != null ? "aim_hit" : "aim_shot", hit != null ? 0.5f : 0.35f);
-            if (hit == null) return;
-            hits++;
-            Place(hit, false);
+            foreach (Vector2 at in clicks)
+            {
+                shots++;
+                Target hit = UnderCrosshair(at);
+                GameSfx.Play(hit != null ? "aim_hit" : "aim_shot", hit != null ? 0.5f : 0.35f);
+                if (hit == null) continue;
+                hits++;
+                Burst(hit);
+                Place(hit, false);
+            }
+            clicks.Clear();
         }
 
-        private void Track(float dt, bool held)
+        private void Track(float dt)
         {
-            Target on = UnderCrosshair();
+            var aim = new Vector2(yaw, pitch);
+            Target on = UnderCrosshair(aim);
             if (kind != AimKind.TargetSwitching) foreach (Target t in targets) Tint(t, held && t == on ? OnTargetColor : TargetColor);
             if (!held)
             {
@@ -298,7 +381,7 @@ namespace MobaTrainer.Gameplay
             for (; trackTime >= step; trackTime -= step)
             {
                 shots++;
-                on = UnderCrosshair();
+                on = UnderCrosshair(aim);
                 if (on == null) continue;
                 hits++;
                 if (kind != AimKind.TargetSwitching) continue;
@@ -307,9 +390,10 @@ namespace MobaTrainer.Gameplay
                 {
                     kills++;
                     GameSfx.Play("aim_hit", 0.5f);
+                    Burst(on);
                     Place(on, false);
                 }
-                else Tint(on, Color.Lerp(Color.white, OnTargetColor, on.health / FullHealth));
+                else Tint(on, Color.Lerp(OnTargetColor, TargetColor, on.health / FullHealth));     // the redder, the closer to popping
             }
             if (on != null && Time.time >= nextTick)
             {
@@ -318,9 +402,9 @@ namespace MobaTrainer.Gameplay
             }
         }
 
-        private Target UnderCrosshair()
+        private Target UnderCrosshair(Vector2 look)
         {
-            Vector3 forward = view.transform.forward;
+            Vector3 forward = Direction(look);
             Target best = null;
             float nearest = float.MaxValue;
             foreach (Target t in targets)
@@ -338,19 +422,63 @@ namespace MobaTrainer.Gameplay
 
         // ------------------------------------------------------------------ targets
 
-        private Target NewTarget()
+        private Renderer Ball(string name)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = "AimTarget";
+            go.name = name;
             DestroyImmediate(go.GetComponent<Collider>());
             go.transform.SetParent(room.transform, false);
             go.transform.localScale = Vector3.one * Radius * 2f;
-            var t = new Target { go = go, renderer = go.GetComponent<Renderer>() };
-            t.renderer.sharedMaterial = targetMaterial;
-            t.renderer.shadowCastingMode = ShadowCastingMode.Off;
-            t.renderer.receiveShadows = false;
+            var r = go.GetComponent<Renderer>();
+            r.sharedMaterial = targetMaterial;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            return r;
+        }
+
+        private Target NewTarget()
+        {
+            Renderer r = Ball("AimTarget");
+            var t = new Target { go = r.gameObject, renderer = r };
             Place(t, true);
             return t;
+        }
+
+        /// <summary>The target that was hit shrinks away where it was, and the crosshair lights up.</summary>
+        private void Burst(Target t)
+        {
+            flash = 0.12f;
+            Pop p = pops.Find(x => x.started < 0f);
+            if (p == null)
+            {
+                Renderer r = Ball("AimPop");
+                pops.Add(p = new Pop { go = r.gameObject, renderer = r });
+            }
+            p.started = Time.time;
+            p.go.transform.position = t.go.transform.position;
+            p.go.SetActive(true);
+        }
+
+        private void Effects()
+        {
+            foreach (Pop p in pops)
+            {
+                if (p.started < 0f) continue;
+                float k = (Time.time - p.started) / 0.12f;
+                if (k >= 1f)
+                {
+                    p.started = -1f;
+                    p.go.SetActive(false);
+                    continue;
+                }
+                p.go.transform.localScale = Vector3.one * Radius * 2f * (1f - k) * (1f + 0.5f * k);
+                block ??= new MaterialPropertyBlock();
+                block.SetColor(BaseColor, Color.Lerp(Color.white, OnTargetColor, k));
+                p.renderer.SetPropertyBlock(block);
+            }
+            if (flash <= 0f && arms.Count > 0 && arms[0].color == Color.white) return;
+            flash = Mathf.Max(0f, flash - Time.deltaTime);
+            foreach (Image arm in arms) arm.color = flash > 0f ? OnTargetColor : Color.white;
         }
 
         private void Place(Target target, bool first)
@@ -413,7 +541,8 @@ namespace MobaTrainer.Gameplay
             return new Vector2(Mathf.Cos(a) * (Random.value < 0.5f ? -1f : 1f), Mathf.Sin(a)) * (Speed / Distance * Mathf.Rad2Deg);
         }
 
-        private static void Put(Target t) => t.go.transform.position = Eye + Quaternion.Euler(-t.angles.y, t.angles.x, 0f) * Vector3.forward * Distance;
+        private static Vector3 Direction(Vector2 angles) => Quaternion.Euler(-angles.y, angles.x, 0f) * Vector3.forward;
+        private static void Put(Target t) => t.go.transform.position = Eye + Direction(t.angles) * Distance;
 
         private void Tint(Target t, Color c)
         {
@@ -501,16 +630,20 @@ namespace MobaTrainer.Gameplay
             crosshair.SetAsFirstSibling();
             foreach (bool outline in new[] { true, false })
             {
-                foreach (Vector2 dir in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+                foreach (Vector2 dir in new[] { Vector2.zero, Vector2.up, Vector2.down, Vector2.left, Vector2.right })      // a dot and four arms
                 {
-                    Image arm = UIFactory.Image(crosshair, "Arm", outline ? new Color(0f, 0f, 0f, 0.8f) : new Color(0.35f, 1f, 0.45f), hud.theme.white);
-                    Vector2 size = dir.x == 0f ? new Vector2(2f, 7f) : new Vector2(7f, 2f);
-                    UIFactory.Place(arm.rectTransform, UIFactory.Center, UIFactory.Center, dir * 7.5f, outline ? size + Vector2.one * 2f : size);
+                    Image arm = UIFactory.Image(crosshair, "Arm", outline ? new Color(0f, 0f, 0f, 0.9f) : Color.white, hud.theme.white);
+                    if (!outline) arms.Add(arm);
+                    Vector2 size = dir == Vector2.zero ? new Vector2(3f, 3f) : dir.x == 0f ? new Vector2(3f, 8f) : new Vector2(8f, 3f);
+                    UIFactory.Place(arm.rectTransform, UIFactory.Center, UIFactory.Center, dir * 10f, outline ? size + Vector2.one * 3f : size);
                 }
             }
             scoreText = UIFactory.Text(hud.theme, hud.transform, "AimScore", "", 40f, Palette.Text, TextAlignmentOptions.Center, TextWeight.Display);
             MobaTrainer.Localization.Localizer.Exclude(scoreText);
             UIFactory.Place(scoreText.rectTransform, UIFactory.TopCenter, UIFactory.TopCenter, new Vector2(0f, -36f), new Vector2(500f, 56f));
+            timeText = UIFactory.Text(hud.theme, hud.transform, "AimTime", "", 24f, Palette.TextMuted, TextAlignmentOptions.Center, TextWeight.Heading);
+            MobaTrainer.Localization.Localizer.Exclude(timeText);
+            UIFactory.Place(timeText.rectTransform, UIFactory.TopCenter, UIFactory.TopCenter, new Vector2(0f, -92f), new Vector2(300f, 34f));
         }
     }
 }

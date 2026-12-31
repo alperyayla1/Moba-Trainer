@@ -53,7 +53,7 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <summary>Bump whenever the builder output changes; the editor rebuilds the scene automatically.</summary>
-        public const int SceneVersion = 57;
+        public const int SceneVersion = 60;
 
         /// <summary>
         /// Starfall Circuit (experimental roguelike mode, Scripts/RiftSurvivor) is switched off for now:

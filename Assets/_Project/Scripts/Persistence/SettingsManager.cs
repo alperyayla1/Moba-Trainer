@@ -82,10 +82,25 @@ namespace MobaTrainer.Persistence
             if (dirty) Save();
         }
 
-        private void ApplyVideo()
+        /// <summary>First-person aim drills: twice the frame limit, because a turning view shows every uneven frame (their
+        /// room is nearly empty, so this costs little).</summary>
+        public void SetFastFrames(bool on)
+        {
+            fastFrames = on;
+            ApplyFrameRate();
+        }
+
+        private bool fastFrames;
+
+        private void ApplyFrameRate()
         {
             QualitySettings.vSyncCount = Data.vSync ? 1 : 0;
-            Application.targetFrameRate = Data.vSync ? -1 : (Data.fpsCap <= 0 ? -1 : Data.fpsCap);
+            Application.targetFrameRate = Data.vSync || Data.fpsCap <= 0 ? -1 : fastFrames ? Mathf.Max(Data.fpsCap, Mathf.Min(Data.fpsCap * 2, 300)) : Data.fpsCap;
+        }
+
+        private void ApplyVideo()
+        {
+            ApplyFrameRate();
 
             FullScreenMode mode = Data.windowMode switch
             {

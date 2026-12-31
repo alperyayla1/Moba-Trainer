@@ -1,5 +1,5 @@
 """Armorer: the owner's Tripo Studio character (tripo/Armorer_Tripo.glb) made playable: arms cut free from a slimmer jacket, real hands in
-fingerless gloves instead of hands in the pockets, blue hair with two small purple strands, white skin, a black tank top that closes high around the neck, a choker above it, black jacket with two small belts on its hem,
+fingerless gloves instead of hands in the pockets, blue hair with two small purple strands, pale skin, a black tank top that closes high around the neck, a choker above it, black jacket with two small belts on its hem,
 plum trousers, headphones, chest strap, striped side straps, a stepped cleaver on the back, the shared skeleton and all clips.
 First:  python tripo/prepare.py tripo/Armorer_Tripo.glb <work folder>          (needs numpy, scipy, Pillow; writes body.npz)
 Then:   blender -b --factory-startup -P build_armorer.py -- <output folder> [look|clips|export] <work folder>"""
@@ -17,11 +17,14 @@ random.seed(7)
 C = lambda hex, dark, light, rough=.75, metal=0, glow=0, **k: dict(hex=hex, dark=dark, light=light, rough=rough, metal=metal, glow=glow, **k)
 STEEL = C("A9AFBD", "474B5A", "F6F8FF", .28, .9, brush=.2, fold=.4)
 BLK = dict(fold=.17, sky=.24, ao=.75, brush=.16, grain=.05)
+SKIN = ("B8A2AA", "F2E1DC", "FDEEE8")                                                    # shadow, skin, light: pale, with a little warmth (chalk white until v58)
+SHIRT_END, SHIRT_WAS = 1.2520, 1.2840                                                    # where the tank top ends above the belt, and where the picture ended it
 M = paint.palette({
     "phone": C("2E313B", "0D0E13", "7B8294", .42, .3, fold=.3, sky=.2, ao=.6, brush=.1), "strap": C("33353F", "101116", "6C7080", .6, wear=.2, fold=.25, sky=.2, ao=.7, brush=.25),
     "web": C("2B2E3B", "0C0D13", "656A7E", .7, kind="hazard", pitch=.062, fold=.2, alt=("5D5B78", "1F1E2C", "9794B2"), sky=.2, ao=.6, brush=.16),
-    "glove": C("F2EDF1", "BDB2BF", "FFFFFF", .66, kind="seam", brush=.05, grain=0, fold=.24, alt=("131317", "040405", "50515C"), bump=dict(seam=0, grain=.3)),
+    "glove": C(SKIN[1], SKIN[0], SKIN[2], .66, kind="seam", brush=.05, grain=0, fold=.24, alt=("131317", "040405", "50515C"), bump=dict(seam=0, grain=.3)),
     "trim": C("1B1C22", "060608", "565A68", .8, kind="knit", ribs=70, bump=dict(rib=1.0), **BLK),
+    "shirt": C("040405", "010102", "14151A", .96, brush=.22, fold=.35, sky=.06, ao=.7, grain=.04, bump=dict(grain=.4)),
     "leather": C("0D0D10", "030304", "3E3F48", .42, wear=.12, bump=dict(brush=.5, grain=.6), **BLK),
     "silver": C("C2C5CE", "4C4F5B", "FFFFFF", .28, .8, brush=.35, fold=.6, bump=dict(brush=.8)),
     "steel": C("9CA2B0", "3A3D49", "F4F6FF", .30, .85, brush=.3, fold=.5, bump=dict(brush=.8)),
@@ -86,6 +89,33 @@ for s, sg in (("L", 1), ("R", -1)):
     m.prim("cyl", "phone", c, (.078, .078, .030), HP, axis=ax, bevel=.007, seg=28); m.prim("cyl", "leather", c - ax * .020, (.070, .070, .018), HP, axis=ax, bevel=.007, seg=28)
     m.ring("steel", c + ax * .0145, .0285, (.0024, .0024), HP, axis=ax, sides=28, wall=8); m.prim("cyl", "phone", c + ax * .016, (.036, .036, .006), HP, axis=ax, bevel=.002, seg=24)
     m.tube("phone", [c + V((0, .010, .036)), c + V((sg * .016, .060, .062)), V((sg * .096, .090, 1.722)), V((0, .128, 1.742))], [(.0085, .0060)] * 4, HP, steps=16, sides=10, up=(0, 0, 1))
+# ---- the lower end of the tank top: cloth from the drawn seam down over half of the belly, under the jacket on both sides
+def shirt_front(n=33, top=1.3430, end=SHIRT_END):
+    xs = np.linspace(-.114, .114, n); seam = end + .0165; zs = np.array(sorted({*np.linspace(top, end, 15).tolist(), seam - .0011, seam, seam + .0011}, reverse=True)); mid = n // 2; D = np.zeros((len(zs), n))
+    for i, z in enumerate(zs):
+        hit = lambda k: (skin_.ray_cast(V((xs[k], -1, z)), V((0, 1, 0)))[0] or V((0, 0, 0))).y
+        for way in (range(mid, n), range(mid, -1, -1)):
+            row = []
+            for k in way:
+                y = hit(k); guess = row[-1] + max(0, (row[-1] - row[-2]) * 1.15 if len(row) > 1 else 0) if row else y
+                row.append(guess if row and (y < guess - .012 or y > guess + .030) else y); D[i, k] = row[-1]          # the jacket is in front there: go on under it
+    u = (top - zs) / (top - end); D -= (.0005 + .0045 * u)[:, None]; T = D.copy()
+    for a in range(len(zs)):
+        for b in range(a + 1, len(zs)):
+            for i in range(a, b + 1): T[i] = np.minimum(T[i], D[a] + (D[b] - D[a]) * (u[i] - u[a]) / (u[b] - u[a]))                       # pulled tight over whatever stands out
+    for _ in range(2): T[:, 1:-1] = np.minimum(T[:, 1:-1], (T[:, :-2] + 2 * T[:, 1:-1] + T[:, 2:]) / 4)
+    fold = np.array([[.0011 * math.sin(x * 62 + z * 95) * math.sin(math.pi * q) for x in xs] for z, q in zip(zs, u)]); T += fold - .0011 * np.sin(np.pi * u)[:, None]
+    T[0] += .0050; T[1] += .0012; T[np.abs(zs - seam) < 1e-5] += .0009       # the upper edge disappears in the shirt; a sewn groove above the lower one
+    for i, z in enumerate(zs):                                                            # the sides stay hidden under the jacket
+        for k, x in enumerate(xs):
+            if abs(x) < .080: continue
+            for _ in range(24):
+                c, nn, f, _d = skin_.find_nearest(V((x, T[i, k] - .0015, z)))
+                if BODY["WEAR"][f] == 1 or (V((x, T[i, k] - .0015, z)) - c).dot(nn) < -.0025: break
+                T[i, k] += .002
+    return [[V((x, T[i, k], z)) for k, x in enumerate(xs)] for i, z in enumerate(zs)]
+sf = shirt_front(); m.sheet("shirt", sf, .003, ["Hips", "Spine", "Chest"])
+c_ = len(sf[0]); top_ = tree((BODY["P"].tolist(), BODY["F"][BODY["WEAR"] == 1].tolist()), ([tuple(q + V((0, -.0015, 0))) for r in sf for q in r], [(i * c_ + k, i * c_ + k + 1, i * c_ + k + c_ + 1, i * c_ + k + c_) for i in range(len(sf) - 1) for k in range(c_ - 1)]))
 g = []
 for i in range(41):
     t = i / 40; cx, cz = -.098 + .205 * t, 1.565 - .345 * t; row = []
@@ -94,7 +124,7 @@ for i in range(41):
     g.append(row)
 for _ in range(3): g = [g[0]] + [[(g[i - 1][k] + g[i][k] * 2 + g[i + 1][k]) / 4 for k in range(3)] for i in range(1, 40)] + [g[40]]
 m.sheet("strap", g, .007, ["Spine", "Chest"], power=4)
-q = g[15][1]; m.prim("box", "silver", q + V((0, -.006, 0)), (.042, .009, .034), ["Spine", "Chest"], rot=(0, 59, 0), bevel=.003); m.prim("box", "strap", q + V((0, -.009, 0)), (.027, .008, .021), ["Spine", "Chest"], rot=(0, 59, 0), bevel=.002)
+q = buckle = g[15][1]; m.prim("box", "silver", q + V((0, -.006, 0)), (.042, .009, .034), ["Spine", "Chest"], rot=(0, 59, 0), bevel=.003); m.prim("box", "strap", q + V((0, -.009, 0)), (.027, .008, .021), ["Spine", "Chest"], rot=(0, 59, 0), bevel=.002)
 # ---- striped webbing with steel loops
 for s, sg in (("L", 1), ("R", -1)):
     f = lambda q: V((q.x * sg, q.y, q.z)); g = []
@@ -160,6 +190,15 @@ m.prim("box", "dsteel", at(.52, .006, -.034), (.075, .040, .110), ["Chest"], axi
 
 arm = make_armature(B, "ArmorerRig")
 gear = m.build("Gear", "Body", arm)
+def follow_body(ob, mat, stiff=None):
+    """These parts lie on the body: they bend exactly like the skin below them. stiff = a small hard piece around this point moves as one."""
+    k = [q.name for q in ob.data.materials].index(mat); ids = sorted({v for q in ob.data.polygons if q.material_index == k for v in q.vertices if stiff is None or (ob.data.vertices[v].co - stiff).length < .035}); names = [str(n) for n in BODY["names"]]; on = tree((BODY["P"].tolist(), BODY["F"][BODY["WEAR"] == 1].tolist())); fb = BODY["F"][BODY["WEAR"] == 1]
+    for vg in ob.vertex_groups: vg.remove(ids)
+    for v in ids:
+        h = on.find_nearest(stiff or ob.data.vertices[v].co); f = fb[h[2]]; d = np.linalg.norm(BODY["P"][f] - np.array(h[0]), axis=1) + 1e-6; w = (BODY["W"][f] * (1 / d)[:, None]).sum(0) / (1 / d).sum()
+        for n, x in zip(names, w / w.sum()):
+            if x > .004: (ob.vertex_groups.get(n) or ob.vertex_groups.new(name=n)).add([v], float(x), "REPLACE")
+follow_body(gear, "shirt"); follow_body(gear, "strap"); follow_body(gear, "silver", buckle)
 paint.cavity(gear)
 
 # ================================================================ the Tripo body: its own picture, cleaned up
@@ -192,22 +231,24 @@ def pic_color(nt, kind, glow=False):
         turn = g.m("ADD", g.mul(g.m("ARCTAN2", g.add(X_, .020), g.sub(.055, Y_)), 180 / math.pi), g.add(g.mul(g.m("SINE", g.mul(Z_, 38)), 4.0), g.mul(g.sub(lum, .15), 14)))      # the edges follow the drawn strands
         purple = OR(*(AND(g.sub(1, g.step(g.m("ABSOLUTE", g.sub(turn, a)), w, 1.2)), AND(g.step(Z_, z0, .010), g.sub(1, g.step(Z_, z1, .012)))) for a, w, z0, z1 in STRANDS))
         tone = g.mix(AND(fac("head"), purple), tone, g.mix(g.m("MULTIPLY", v, 2, clamp=True), rgb(PURPLE[0]), g.mix(g.m("MULTIPLY_ADD", v, 2, -1, clamp=True), rgb(PURPLE[1]), rgb(PURPLE[2]))))
-        # white skin: face, neck, belly and shoulders. Yellowish bright bits are hair tips, grey ones metal.
+        # skin: face, neck, belly and shoulders. Yellowish bright bits are hair tips, grey ones metal.
         head, inner = fac("head"), fac("inner"); ax = g.m("ABSOLUTE", X_); was = neck_open(g); column = AND(AND(head, NOT(g.step(Z_, 1.752, .008))), NOT(g.step(Y_, .078, .01)))
         top = g.step(g.sub(Z_, g.m("MULTIPLY_ADD", Y_, .10, 1.6990)), 0, .0015); hole = AND(AND(NOT(head), g.step(g.sub(Z_, 1.50), 0, .004)), AND(g.step(ax, .100, .004), AND(NOT(red), g.step(g.sub(g.add(r_, g_), g.mul(b_, 2)), -.045, .012)))); cover = AND(OR(was, column), NOT(top)); open_ = AND(was, top); column = AND(column, top)      # the tank top now covers what the picture left open, up to its collar
         rosy = AND(AND(pale, NOT(red)), g.step(g.sub(b_, g_), -.004, .012)); own = AND(AND(rosy, g.m("MAXIMUM", head, g.step(g.sub(r_, g_), .026, .010))), NOT(cover)); bare = OR(open_, column)
-        sl = g.m("MULTIPLY_ADD", lum, 2.5, -1.02, clamp=True); white = g.mix(sl, rgb("B9B1C0"), rgb("FFFCFD"))
+        sl = g.m("MULTIPLY_ADD", lum, 2.5, -1.02, clamp=True); white = g.mix(sl, rgb(SKIN[0]), rgb(SKIN[2]))
         bone = lambda x0, z0, x1, z1, w: g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", g.sub(Z_, g.m("MULTIPLY_ADD", g.sub(ax, x0), (z1 - z0) / (x1 - x0), z0)), w), 2), -1))                       # collarbones and the hollow between them
         span = AND(g.step(ax, .010, .010), NOT(g.step(ax, .072, .02))); shade = g.m("MULTIPLY", AND(span, bone(.012, 1.6395, .072, 1.6560, .0055)), .55); lift = g.m("MULTIPLY", AND(span, bone(.012, 1.6500, .072, 1.6665, .0060)), 1.0)
         pit = g.m("EXPONENT", g.mul(g.add(g.m("POWER", g.m("DIVIDE", X_, .011), 2), g.m("POWER", g.m("DIVIDE", g.sub(Z_, 1.6530), .012), 2)), -1)); mid = g.mul(g.m("EXPONENT", g.mul(g.m("POWER", g.m("DIVIDE", X_, .007), 2), -1)), .30)
-        chest = g.mix(g.m("MAXIMUM", g.m("MAXIMUM", shade, g.mul(pit, .5)), mid), rgb("F3EEF2"), rgb("B4AAB9")); chest = g.mix(g.mul(lift, .8), chest, rgb("FFFDFE")); chest = g.mix(g.mul(g.step(Z_, 1.700, .03), .35), chest, rgb("B9B1C0"))
+        chest = g.mix(g.m("MAXIMUM", g.m("MAXIMUM", shade, g.mul(pit, .5)), mid), rgb(SKIN[1]), rgb(SKIN[0])); chest = g.mix(g.mul(lift, .8), chest, rgb(SKIN[2])); chest = g.mix(g.mul(g.step(Z_, 1.700, .03), .35), chest, rgb(SKIN[0]))
         keep = AND(AND(OR(red, pale), NOT(AND(head, NOT(OR(red, rosy))))), NOT(hole)); own = AND(own, NOT(hole)); tone = g.mix(hole, tone, g.mix(lum, rgb("0B0C10"), rgb("23252D")))
-        out = g.mix(keep, tone, c); out = g.mix(own, out, white); out = g.mix(bare, out, g.mix(AND(column, NOT(open_)), chest, g.mix(.5, white, rgb("F1ECF0"))))
+        out = g.mix(keep, tone, c); out = g.mix(own, out, white); out = g.mix(bare, out, g.mix(AND(column, NOT(open_)), chest, g.mix(.5, white, rgb(SKIN[1]))))
+        under = AND(NOT(head), AND(g.step(g.sub(Z_, 1.10), 0, .004), NOT(g.step(Z_, SHIRT_WAS + .02, .002)))); near_end = AND(under, g.m("MULTIPLY_ADD", Z_, 1 / .014, -(SHIRT_END - .013) / .014, clamp=True))
+        out = g.mix(AND(own, g.mul(near_end, .45)), out, rgb(SKIN[0])); out = g.mix(AND(own, AND(under, g.step(Z_, SHIRT_END + .003, .001))), out, rgb("0A0B0E"))      # a soft shadow below the edge of the cloth, black behind it
         cloth = g.mix(g.m("MAXIMUM", shade, g.mul(pit, .6)), rgb("0A0B0E"), rgb(TONES[1][0])); cloth = g.mix(g.mul(lift, .35), cloth, rgb("23252D")); out = g.mix(cover, out, cloth)
         return g.mix(g.mul(OR(own, bare), SKIN_GLOW), rgb("000000"), out) if glow else out
     if kind == 2: return g.mix(g.new("TexNoise").outputs[0], rgb("1B1E2A"), rgb("2A2E3E"))                         # where a hand was in the pocket
 SHIRT_DULL = .96                                                                         # roughness of the tank top
-SKIN_GLOW = .16                                                                          # the white skin stays white on the side away from the sun
+SKIN_GLOW = .16                                                                          # the pale skin stays light on the side away from the sun
 def neck_open(g):                                                                         # where the picture shows skin between the edges of the jacket
     xyz = g.new("SeparateXYZ"); g.link(g.new("Attribute", attribute_name="rest").outputs["Vector"], xyz.inputs[0]); line = g.m("MULTIPLY_ADD", g.m("POWER", g.m("DIVIDE", g.m("ABSOLUTE", xyz.outputs[0]), .072), 2.5), .125, 1.566)
     return g.mul(g.new("Attribute", attribute_name="inner").outputs["Fac"], g.step(g.sub(xyz.outputs[2], line), 0, .0015))
@@ -250,13 +291,21 @@ print("TRIS", sum(len(p.vertices) - 2 for p in body.data.polygons), "VERTS", len
 # ================================================================ clips
 # The clips were posed on the shared skeleton. This body has longer legs and higher shoulders, so hand and foot targets move with them.
 class Fitted(Animator):
-    up = B["UpperArm.L"][0].z - OLD["UpperArm.L"][0].z; ankle = B["Shin.L"][1].z - .10; leg = B["Thigh.L"][0].z / OLD["Thigh.L"][0].z
+    up = B["UpperArm.L"][0].z - OLD["UpperArm.L"][0].z; ankle = B["Shin.L"][1].z - .10; leg = B["Thigh.L"][0].z / OLD["Thigh.L"][0].z; back = B["Shin.L"][1].y - .02
     def solve(self, p):
         p = dict(p)
         for s in "LR":
             x, y, z = p["hand." + s]; p["hand." + s] = (x, y, z + self.up); x, y, z = p["foot." + s]; p["foot." + s] = (x, y * self.leg + B["Shin." + s][1].y - .02, z + self.ankle)
         x, y, z = p["hips"]; p["hips"] = (x, y, z * self.leg)
-        return super().solve(p)
+        D = super().solve(p)
+        for s in "LR":                                                                       # the weapon turns in the fingers, the hand stays: (over the side, around the barrel) in degrees
+            a = p.get("twirl." + s, (0, 0)); h, t = B["Hand." + s][0], B["Hand." + s][1]; k = B["Socket." + s][0]
+            if a[0] or a[1]:
+                d = (t - h).normalized(); side = d.cross(V((0, -1, 0))).normalized()
+                D["Socket." + s] = D["Hand." + s] @ Matrix.Translation(k) @ Matrix.Rotation(math.radians(a[0]), 4, side) @ Matrix.Rotation(math.radians(a[1]), 4, d) @ Matrix.Translation(-k)
+        return D
+    def clip(self, name, length, pose, **k):
+        self.poses = {**getattr(self, "poses", {}), name: pose}; return super().clip(name, length, pose, **k)
 READY = {  # tall and side-on, left shoulder towards the enemy, weight on the right leg, eyes over the collar: right gun low beside the hip, left one held loosely in front
     "hips": (-.040, .030, -.034), "hips_r": (1, 4, -28), "spine": (-1, -3, 6), "chest": (-1, -3, 4), "neck": (1, 0, 9), "head": (2, 2, 12),
     "hand.R": (-.365, -.045, 1.085), "elbow.R": (-1, .75, .1), "aim.R": (.16, -.82, -.52), "top.R": (-.12, -.45, .88),
@@ -274,14 +323,20 @@ up = lambda *ds: {k: v for d in ds for k, v in d.items()}
 if MODE == "look": _clip = A.clip; A.clip = lambda n, *q, **k: _clip(n, *q, **k) if n == "Idle" else None          # the still pictures need one clip only
 print("STAGE model %.1fs" % (time.time() - T0))
 
-def idle(f):                                                                         # ready: breathing, small shifts between the feet
-    a = 2 * math.pi * f / 80
-    p = dict(BASE); q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))
-    q("hips", .010 * math.sin(a), .008 * math.sin(a + .4), -.012 * math.sin(2 * a)); q("hips_r", 0, 1.0 * math.sin(a), 2.0 * math.sin(a))
-    q("chest", 1.8 * math.sin(2 * a - .5), -1.0 * math.sin(a), -1.2 * math.sin(a - .4)); q("neck", -.8 * math.sin(2 * a - .9), 0, 0); q("head", -1.2 * math.sin(2 * a - 1.3), 1.2 * math.sin(a), 2.0 * math.sin(a - .8))
-    for s, lag in (("L", .9), ("R", 1.4)): q("hand." + s, .006 * math.sin(a - lag), .008 * math.sin(2 * a - lag), .012 * math.sin(2 * a - lag)); q("aim." + s, 0, 0, .06 * math.sin(2 * a - lag - .5))
+# Movement comes from recordings of real people (mocap/): how the weight shifts and the head looks around while standing, and the whole walk.
+MOCAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mocap"); sys.path.insert(0, MOCAP)
+import retarget
+STEPS, REST = retarget.Walk(os.path.join(MOCAP, "walk.json"), B, stride=.80), retarget.Rest(os.path.join(MOCAP, "stand.json"), Fitted.leg)
+
+def alive(p, f, start=0.0, side=1, calm=1.0, look=1.0):
+    """Lets a still pose live: recorded shifts of weight and glances, breathing on top. start: where in the recording it begins (0..1); side -1: mirrored."""
+    n = REST.n; f = f + start * n; h, pel, che, hd = REST.at(f, side); a = 2 * math.pi * 2 * f / n; q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))       # two breaths in one loop
+    q("hips", h[0] * .9 * calm, h[1] * .9 * calm, min(0.0, h[2]) * .5 - .003 + .003 * math.sin(a)); q("hips_r", *(pel * .8 * calm))
+    d = che * (.45, .55, .32) * calm - pel * .8 * calm; q("spine", *(d * .5)); q("chest", *(d * .5 + np.array((-1.5 * math.sin(a - .3), 0, 0))))
+    e = hd * (.35, .25, .20) * look - che * (.45, .55, .32) * calm; q("neck", *(e * .4 + np.array((.6 * math.sin(a - .7), 0, 0)))); q("head", *(e * .6 + np.array((.7 * math.sin(a - 1.0), 0, 0))))
+    for s, sg, lag in (("L", 1, .5), ("R", -1, .8)): q("clav." + s, 0, -sg * .9 * math.sin(a - .4), 0); q("hand." + s, sg * .003 * math.sin(a - lag), 0, .007 * math.sin(a - lag)); q("aim." + s, .02 * math.sin(a / 2 - lag), .022 * math.sin(a - lag - .4), 0)
     return p
-A.clip("Idle", 80, idle, loop=True)
+A.clip("Idle", REST.n, lambda f: alive(dict(BASE), f, calm=.7, look=.5), loop=True)                                 # ready
 
 # Nobody around: an own way to stand for every weapon in the right hand, always with a long, straight back.
 STAND = {**BASE, "hips": (-.045, .015, -.012), "hips_r": (0, 4, -26), "spine": (-1, -4, 5), "chest": (-1, -2, 5), "neck": (1, 0, 8), "head": (2, -2, 11), "clav.L": (0, 2, -3), "clav.R": (0, -2, 3),
@@ -292,7 +347,7 @@ STANCES = {
     "Leech": {"hips_r": (0, -4, 18), "spine": (-1, 4, -4), "chest": (0, 3, -4), "neck": (1, 0, -6), "head": (1, 5, -8), "hips": (.040, .010, -.012),    # weight on the left leg, the blade raised beside the chest
         "hand.R": (-.300, -.300, 1.330), "elbow.R": (-1, .3, -.8), "aim.R": (.10, -.55, .85), "top.R": (.1, .85, .5),
         "foot.R": (-.150, -.130, .10), "foot_r.R": (0, 0, -20), "foot.L": (.095, .040, .10), "foot_r.L": (0, 0, 26)},
-    "Anchor": {"hips": (0, .010, -.030), "hips_r": (-1, 0, -8), "spine": (-2, -4, 2), "chest": (-2, -4, 2), "neck": (2, 0, 2), "head": (3, 2, 3),            # feet apart, the heavy cannon hangs down, the back holds against it
+    "Anchor": {"hips": (0, .010, -.030), "hips_r": (0, 0, -8), "spine": (-1, -4, 2), "chest": (-1, -4, 2), "neck": (2, 0, 2), "head": (3, 2, 3),            # feet apart, the heavy cannon hangs down, the back holds against it
         "hand.R": (-.355, -.060, 1.000), "elbow.R": (-1, .8, 0), "aim.R": (.02, -.45, -.9), "top.R": (0, -.9, .45),
         "hand.L": (.290, -.040, 1.120), "elbow.L": (1, .35, .1), "aim.L": (.25, .50, -.85), "top.L": (.3, .7, .5),
         "foot.L": (.200, -.060, .10), "foot_r.L": (0, 0, 20), "foot.R": (-.200, .030, .10), "foot_r.R": (0, 0, -26)},
@@ -303,26 +358,118 @@ STANCES = {
         "hand.R": (-.330, -.330, 1.360), "elbow.R": (-1, .4, -.8), "aim.R": (-.15, -.95, .25), "top.R": (0, .25, 1),
         "foot.L": (.075, -.060, .10), "foot_r.L": (0, 0, 12), "foot.R": (-.080, .030, .10), "foot_r.R": (0, 0, -16)},
 }
-def stand(weapon):                                                                   # breathing and a slow shift between the feet; every weapon in its own time, so no two look alike
-    n = {"Longsight": 88, "Leech": 72, "Anchor": 96, "Cinder": 80, "Halo": 64}[weapon]; calm = {"Anchor": .7, "Halo": 1.2}.get(weapon, 1.0)
+STANCE_AT = {"Longsight": (0, 1, 1), "Leech": (.35, -1, 1.1), "Anchor": (.6, 1, .8), "Cinder": (.2, -1, 1), "Halo": (.8, 1, 1.15)}                # start in the recording, mirrored, how much
+def stand(weapon):                                                                   # every weapon at another moment of the recording, so no two look alike
+    start, side, calm = STANCE_AT[weapon]
     def pose(f):
-        a = 2 * math.pi * f / n; beat = lambda lag: math.sin(2 * a - lag)
-        p = {**STAND, **STANCES[weapon]}; q = lambda k, *d: p.__setitem__(k, tuple(x + y for x, y in zip(p[k], d)))
-        q("hips", .009 * calm * math.sin(a), .004 * math.sin(a + .5), -.005 + .005 * beat(0)); q("hips_r", 0, 1.4 * calm * math.sin(a), 1.6 * calm * math.sin(a - .3)); q("spine", .6 * beat(.4), -.9 * calm * math.sin(a - .3), 0)
-        q("chest", -1.1 * beat(.8), -1.0 * calm * math.sin(a - .5), -1.4 * calm * math.sin(a - .4)); q("neck", .5 * beat(1.2), 0, 0); q("head", 1.0 * beat(1.6), 1.2 * math.sin(a - .8), 2.6 * math.sin(a - .9))
-        for s, lag in (("L", 1.1), ("R", 1.5)): q("hand." + s, .005 * math.sin(a - lag), .004 * math.sin(a - lag - .6), .008 * beat(lag)); q("aim." + s, .025 * math.sin(a - lag), .03 * beat(lag + .4), 0)
-        if weapon == "Halo": q("hand.R", 0, 0, .014 * math.sin(a - .5))
+        p = alive({**STAND, **STANCES[weapon]}, f, start, side, calm)
+        if weapon == "Halo": x, y, z = p["hand.R"]; p["hand.R"] = (x, y, z + .014 * math.sin(2 * math.pi * 3 * f / REST.n))
         return p
-    return n, pose
+    return REST.n, pose
 for w_ in STANCES: A.clip("Stand" + w_, *stand(w_), loop=True)
 
-def arms(u, wave):                                                                   # elbows out: the right hand keeps its gun beside the hip, the left one floats loosely in front of the belt and follows a moment late
-    step, sw, late = wave(2 * u, .43), wave(u, .06), wave(u, .17)                       # sw = -1: right leg in front, left hand in front
-    return {"hand.R": (-.375 + .008 * late, -.055 - .035 * sw, 1.105 + .014 * step), "elbow.R": (-.85, .85, .05), "aim.R": (.10 + .03 * late, -.80, -.58 - .05 * step), "top.R": (-.15, -.50, .85),
-            "hand.L": (.235 + .030 * sw, -.365 + .062 * sw, 1.155 - .018 * late + .012 * step), "elbow.L": (.85, .55, .02 + .10 * sw), "aim.L": (-.42 - .10 * late, -.80, -.20 + .10 * late), "top.L": (.12, -.20, .95)}
-walk, speed = stride(24, front=.26, back=.39, stance=.38, width=.036, lean=8, sink=.022, bounce=.022, sway=.024, twist=9, drop=6, turn=-9, out=3, kick=.95, toe=50, look=.55, bend=(.45, .20, .10, .25), tilt=(3, 5), hunch=(1, 0), arms=arms)
-A.clip("Walk", 24, walk, loop=True, wind=(0, 11, 0))
-print("WALKSPEED", round(speed * Fitted.leg, 4))
+# After a while of standing: small things people do while they wait. Three for every weapon, all of them begin and end in its stance.
+def glance(side, off):                                                                # weight to the other leg, a look over the shoulder, then down at the weapon in the left hand
+    t = lambda x, y, z: (x, y * side, z * side)
+    return 112, [(16, {"hips": (.034 * side, .012, -.014), "hips_r": t(0, -4, -6), "spine": t(-1, 4, 7), "chest": t(-2, 3, 9), "neck": t(0, 0, 16), "head": t(-2, -3, 26)}, "io"),
+        (40, {"hips": (.036 * side, .012, -.014), "hips_r": t(0, -4, -8), "spine": t(-1, 4, 8), "chest": t(-2, 3, 10), "neck": t(-2, 0, 18), "head": t(-4, -4, 30)}, "io"),
+        (60, {"spine": (0, 0, 4), "chest": (2, 0, 4), "neck": (7, 0, 8), "head": (10, 4, 14), "hand.L": (.235, -.350, 1.165), "elbow.L": (1, .5, -.4), **off[0]}, "io"),
+        (84, {"spine": (0, 0, 4), "chest": (2, 0, 4), "neck": (7, 0, 9), "head": (11, 6, 15), "hand.L": (.225, -.360, 1.185), "elbow.L": (1, .5, -.4), **off[1]}, "io")], None
+OFF = ({"aim.L": (-.25, -.90, .25), "top.L": (.25, .2, 1)}, {"aim.L": (-.40, -.75, .50), "top.L": (-.55, .1, .8)})
+def turns(a, b, deg, k=0):                                                            # the weapon goes round between two frames; k = 0 over the side, 1 around the barrel
+    def f(p, x): u = min(1, max(0, (x - a) / (b - a))); v = deg * u * u * (3 - 2 * u); p["twirl.R"] = (0, v) if k else (v, 0)
+    return f
+WAIT = {
+    "Longsight": [
+        (108, [(12, {"hand.R": (-.215, -.330, 1.270), "aim.R": (-.05, -.35, .95), "top.R": (-.9, -.35, 0), "head": (4, 0, 2)}, "io"),                              # takes aim, follows something, lowers the rifle again
+            (26, {"hand.R": (-.110, -.465, 1.425), "aim.R": (.01, -1, .02), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "hips_r": (2, 2, -10), "spine": (1, -1, 4), "chest": (1, 0, 4), "neck": (0, 0, -8), "head": (1, 7, -14)}, "io"),
+            (46, {"hand.R": (-.110, -.465, 1.430), "aim.R": (.01, -1, .03), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "hips_r": (2, 2, -4), "spine": (1, -1, 10), "chest": (1, 0, 11), "neck": (0, 0, -8), "head": (1, 7, -14)}, "io"),
+            (72, {"hand.R": (-.110, -.465, 1.420), "aim.R": (.01, -1, .01), "top.R": (0, 0, 1), "elbow.R": (-1, .25, -.75), "hips_r": (2, 2, -14), "spine": (1, -1, -4), "chest": (1, 0, -6), "neck": (0, 0, -8), "head": (1, 7, -14)}, "io"),
+            (88, {"hand.R": (-.225, -.330, 1.260), "aim.R": (-.05, -.40, .92), "top.R": (-.9, -.35, 0), "head": (6, 0, 6)}, "io")], None),
+        (116, [(12, {"hand.R": (-.260, -.310, 1.260), "aim.R": (-.15, .05, 1), "chest": (-3, -2, 0)}, "io"),                                                       # lays the rifle over the shoulder, weight on the other leg
+            (24, {"hand.R": (-.235, -.265, 1.265), "aim.R": (-.18, .84, .52), "top.R": (0, -.52, .84), "elbow.R": (-.5, .15, -1), "hips": (.034, .012, -.014), "hips_r": (0, -4, -8), "spine": (-1, 4, 2), "chest": (-2, 3, 2), "neck": (0, 0, 10), "head": (0, 0, 16)}, "io"),
+            (56, {"hand.R": (-.235, -.265, 1.258), "aim.R": (-.18, .86, .50), "top.R": (0, -.50, .86), "elbow.R": (-.5, .15, -1), "hips": (.038, .012, -.015), "hips_r": (0, -4, -10), "spine": (-1, 4, 3), "chest": (-2, 3, 4), "neck": (-3, 0, 16), "head": (-5, -4, 26)}, "io"),
+            (84, {"hand.R": (-.235, -.265, 1.262), "aim.R": (-.18, .84, .52), "top.R": (0, -.52, .84), "elbow.R": (-.5, .15, -1), "hips": (.034, .012, -.014), "hips_r": (0, -4, -12), "spine": (-1, 4, 0), "chest": (-2, 3, -4), "neck": (0, 0, -4), "head": (0, 0, -8)}, "io"),
+            (100, {"hand.R": (-.280, -.280, 1.220), "aim.R": (-.12, .10, 1)}, "io")], None), glance(1, OFF)],
+    "Leech": [
+        (76, [(10, {"hand.R": (-.300, -.375, 1.235), "aim.R": (.05, -.95, .30), "top.R": (0, .30, .95), "neck": (4, 0, -10), "head": (8, 0, -14)}, "io"),           # twirls the blade around the finger, twice
+            (24, {"hand.R": (-.290, -.390, 1.270), "aim.R": (.05, -.95, .30), "top.R": (0, .30, .95), "neck": (4, 0, -10), "head": (8, 0, -14)}, "io"),
+            (38, {"hand.R": (-.300, -.375, 1.235), "aim.R": (.05, -.95, .30), "top.R": (0, .30, .95), "neck": (4, 0, -10), "head": (8, 0, -14)}, "io"),
+            (52, {"hand.R": (-.290, -.310, 1.420), "aim.R": (.10, -.35, .95), "top.R": (.1, .95, .35), "neck": (0, 0, -4), "head": (-2, 6, -4)}, "io")], turns(8, 42, 720)),
+        (100, [(20, {"hand.R": (-.120, -.400, 1.420), "elbow.R": (-1, .2, -.9), "aim.R": (.70, -.40, .60), "top.R": (.30, .85, .20), "chest": (1, 0, 2), "neck": (3, 0, -4), "head": (7, -4, -6)}, "io"),   # looks along the edge
+            (44, {"hand.R": (-.130, -.390, 1.440), "elbow.R": (-1, .2, -.9), "aim.R": (.35, -.25, .90), "top.R": (.70, .60, .10), "chest": (1, 0, 0), "neck": (2, 0, -4), "head": (4, 5, -8)}, "io"),
+            (68, {"hand.R": (-.130, -.410, 1.400), "elbow.R": (-1, .2, -.9), "aim.R": (.85, -.45, .25), "top.R": (.10, .60, .80), "chest": (2, 0, 3), "neck": (4, 0, -4), "head": (9, -3, -4)}, "io")], None), glance(-1, OFF)],
+    "Anchor": [
+        (122, [(10, {"hips": (-.010, .020, -.075), "chest": (6, -2, 0), "spine": (3, -3, 1), "head": (6, 0, 0), "hand.R": (-.350, -.100, .990)}, "io"),              # heaves the cannon onto the shoulder and lets it down again
+            (25, {"hips": (.010, .015, -.018), "hips_r": (0, -2, -4), "chest": (-6, 2, 4), "spine": (-3, 2, 2), "hand.R": (-.290, -.250, 1.420), "elbow.R": (-1, .1, -.8), "aim.R": (-.10, -.05, 1), "top.R": (0, -1, 0), "clav.R": (0, 8, 0)}, "io"),
+            (34, {"hips": (.016, .015, -.034), "hips_r": (0, -2, -4), "chest": (-1, 3, 3), "spine": (-1, 3, 2), "hand.R": (-.245, -.245, 1.330), "elbow.R": (-1, .1, -.9), "aim.R": (-.12, .80, .60), "top.R": (0, -.60, .80), "clav.R": (0, -3, 0), "neck": (0, 0, 6), "head": (0, 0, 10)}, "io"),
+            (62, {"hips": (.018, .015, -.030), "hips_r": (0, -2, -5), "chest": (-2, 3, 5), "spine": (-1, 3, 3), "hand.R": (-.245, -.245, 1.338), "elbow.R": (-1, .1, -.9), "aim.R": (-.12, .80, .60), "top.R": (0, -.60, .80), "neck": (-2, 0, 14), "head": (-3, -4, 24)}, "io"),
+            (82, {"hips": (.010, .015, -.028), "chest": (-3, 0, 0), "hand.R": (-.320, -.330, 1.330), "aim.R": (-.05, -.45, .90), "top.R": (0, -.90, -.45), "elbow.R": (-1, .3, -.7), "head": (4, 0, -4)}, "io"),
+            (96, {"hips": (-.012, .030, -.078), "chest": (7, -3, -2), "spine": (3, -3, 0), "hand.R": (-.350, -.130, .985), "aim.R": (.02, -.60, -.80), "top.R": (0, -.80, .60), "head": (5, 2, 0)}, "io")], None),
+        (104, [(20, {"hand.R": (-.225, -.360, 1.200), "elbow.R": (-1, .6, -.5), "aim.R": (.30, -.85, .40), "top.R": (.05, .40, .90), "hand.L": (.090, -.360, 1.300), "elbow.L": (1, .2, -.6), "aim.L": (-.70, -.55, .45), "top.L": (.2, .3, .9), "chest": (4, 0, 2), "neck": (6, 0, 0), "head": (10, 0, -6)}, "io"),   # lifts it and looks the coil over
+            (46, {"hand.R": (-.215, -.375, 1.225), "elbow.R": (-1, .6, -.5), "aim.R": (.45, -.80, .45), "top.R": (-.50, .20, .80), "hand.L": (.080, -.365, 1.310), "elbow.L": (1, .2, -.6), "aim.L": (-.70, -.55, .45), "top.L": (.2, .3, .9), "chest": (4, 0, 4), "neck": (6, 0, -2), "head": (10, 7, -8)}, "io"),
+            (70, {"hand.R": (-.235, -.350, 1.190), "elbow.R": (-1, .6, -.5), "aim.R": (.15, -.92, .30), "top.R": (.45, .20, .85), "hand.L": (.100, -.350, 1.290), "elbow.L": (1, .2, -.6), "aim.L": (-.70, -.55, .45), "top.L": (.2, .3, .9), "chest": (4, 0, 0), "neck": (6, 0, 2), "head": (9, -5, -2)}, "io")], None), glance(1, OFF)],
+    "Cinder": [
+        (84, [(12, {"hand.R": (-.280, -.360, 1.400), "aim.R": (-.05, -.10, 1), "top.R": (0, -1, -.1), "chest": (-3, 0, 2)}, "io"),                                  # off the shoulder, once around the hand and back
+            (22, {"hand.R": (-.285, -.420, 1.210), "aim.R": (.05, -.98, .05), "top.R": (0, .05, 1), "elbow.R": (-1, .4, -.6), "chest": (3, 0, 4), "hips": (-.020, .005, -.050), "head": (7, 0, 4)}, "io"),
+            (42, {"hand.R": (-.285, -.420, 1.220), "aim.R": (.05, -.98, .05), "top.R": (0, .05, 1), "elbow.R": (-1, .4, -.6), "chest": (2, 0, 3), "hips": (-.022, .006, -.046), "head": (6, 0, 3)}, "io"),
+            (60, {"hand.R": (-.275, -.350, 1.420), "aim.R": (-.08, -.05, 1), "top.R": (0, -1, -.05), "chest": (-4, 0, 5), "head": (-2, 0, 10)}, "io")], turns(20, 46, 360)),
+        (102, [(20, {"hand.R": (-.170, -.420, 1.300), "elbow.R": (-1, .4, -.7), "aim.R": (.30, -.60, .75), "top.R": (-.2, .75, .60), "chest": (2, 0, 2), "neck": (5, 0, 0), "head": (8, 5, 0)}, "io"),      # checks the pilot flame
+            (48, {"hand.R": (-.160, -.430, 1.330), "elbow.R": (-1, .4, -.7), "aim.R": (.45, -.45, .78), "top.R": (.25, .85, .40), "chest": (1, 0, 4), "neck": (4, 0, 0), "head": (5, -5, -2)}, "io"),
+            (72, {"hand.R": (-.190, -.410, 1.290), "elbow.R": (-1, .4, -.7), "aim.R": (.15, -.70, .70), "top.R": (-.4, .60, .70), "chest": (2, 0, 1), "neck": (5, 0, 2), "head": (8, 3, 2)}, "io")], None), glance(1, OFF)],
+    "Halo": [
+        (110, [(16, {"hand.R": (-.280, -.400, 1.420), "aim.R": (-.05, -.98, .15), "top.R": (0, .15, 1), "neck": (0, 0, -6), "head": (2, 0, -10)}, "io"),             # lets the disc spin on the hand
+            (36, {"hand.R": (-.240, -.410, 1.480), "aim.R": (.05, -.96, .25), "top.R": (0, .25, 1), "neck": (-2, 0, -6), "head": (-3, 3, -10)}, "io"),
+            (56, {"hand.R": (-.270, -.420, 1.440), "aim.R": (-.05, -.98, .10), "top.R": (0, .10, 1), "neck": (0, 0, -6), "head": (1, -3, -10)}, "io"),
+            (78, {"hand.R": (-.300, -.390, 1.400), "aim.R": (-.10, -.97, .18), "top.R": (0, .18, 1), "neck": (0, 0, -5), "head": (2, 0, -8)}, "io")], turns(6, 96, 1440, 1)),
+        (92, [(18, {"hand.R": (-.440, -.110, 1.300), "elbow.R": (-.9, .7, -.3), "aim.R": (-.90, -.40, .10), "top.R": (0, .1, 1), "hips": (-.030, .010, -.030), "spine": (0, -3, -10), "chest": (0, -3, -14), "neck": (0, 0, 8), "head": (2, 0, 14)}, "io"),   # a slow throw into the air
+            (36, {"hand.R": (.040, -.460, 1.340), "elbow.R": (-1, .1, -.6), "aim.R": (.45, -.90, .10), "top.R": (0, .1, 1), "hips": (.010, -.010, -.036), "hips_r": (2, 0, 14), "spine": (2, 2, 7), "chest": (3, 2, 11), "neck": (0, 0, -8), "head": (2, 0, -14)}, "io"),
+            (50, {"hand.R": (.050, -.440, 1.370), "elbow.R": (-1, .1, -.6), "aim.R": (.52, -.85, .15), "top.R": (0, .15, 1), "hips": (.008, -.006, -.030), "hips_r": (2, 0, 14), "spine": (1, 2, 7), "chest": (2, 2, 12), "neck": (0, 0, -8), "head": (0, 0, -14)}, "io"),
+            (70, {"hand.R": (-.260, -.390, 1.390), "aim.R": (-.05, -.97, .20), "top.R": (0, .2, 1)}, "io")], turns(10, 60, 720, 1)), glance(-1, OFF)],
+}
+def wait(weapon, i):
+    n, keys, extra = WAIT[weapon][i]; _, still = stand(weapon); base = {**STAND, **STANCES[weapon]}; go = keyed([(0, {}, "io")] + keys + [(n, {}, "io")], base); side = -1 if weapon in ("Leech", "Cinder") else 1
+    def pose(f):
+        p = alive(dict(go(f)), f, STANCE_AT[weapon][0], side, STANCE_AT[weapon][2] * .6, .25)
+        if extra: extra(p, f)
+        return p
+    return n, pose
+for w_ in WAIT:
+    for i_ in range(3): A.clip("Idle%s%d" % (w_, i_ + 1), *wait(w_, i_))
+
+# ---- the walk: a real one (recorded, see mocap/), the same steps for every weapon and an own way to carry each of them.
+# He walks fast: the whole body leans forward from the ankles with a straight back, the hips are ahead of the feet and the head is always ahead of the hips.
+MIDDLE = int(STEPS.ground["L"][0]) + 5                                                # frame 0 of the clip: the left foot stands under the body, the right one passes it; so he can set off from standing
+print("WALK", STEPS.info, "speed %.4f" % STEPS.speed)
+SHOULDER = {s: B["UpperArm." + s][0] - V((0, 0, Fitted.up)) for s in "LR"}
+# hand: seen from the shoulder; swing: how much of the recorded arm swing is left; the weapon follows the hand a moment later
+HANG = dict(hand=(.135, -.215, -.400), elbow=(.8, .8, -.1), aim=(.22, -.82, -.52), top=(.05, -.52, .82), swing=.46, sway=16)                       # the free hand floats in front of the body
+CARRY = {
+    "Longsight": dict(hand=(.050, -.265, -.185), elbow=(.55, .15, -1), aim=(.20, .82, .54), top=(0, -.54, .82), swing=.12, sway=6, turn=-5),       # over the shoulder
+    "Leech": dict(hand=(.165, .060, -.480), elbow=(.6, 1, 0), aim=(.16, .22, -.96), top=(.05, -.96, -.22), swing=.44, sway=20, turn=-5),             # low beside the hip, the blade trails behind
+    "Anchor": dict(hand=(.170, .050, -.490), elbow=(.6, 1, 0), aim=(.06, -.30, -.95), top=(0, -.95, .30), swing=.24, sway=8, tilt=5, turn=-7, low=.012),        # heavy: the arm stays long and trails, the back holds against it
+    "Cinder": dict(hand=(.185, -.030, -.440), elbow=(1, .9, 0), aim=(-.04, -.93, -.37), top=(-.05, -.37, .93), swing=.28, sway=9, turn=-9),           # beside the hip, the pilot flame to the front
+    "Halo": dict(hand=(.200, -.170, -.350), elbow=(1, .7, -.3), aim=(.34, -.93, .08), top=(0, .08, 1), swing=.28, sway=9),                              # the disc floats on the open hand
+}
+def spin(v, a): c, s = math.cos(a), math.sin(a); return (v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c)                              # around the shoulder line
+def carry(p, f, s, c):
+    sg = 1 if s == "L" else -1; w = STEPS.wave("wrist." + s, f, 1); k = c["swing"] * STEPS.leg; late = STEPS.wave("wrist." + s, f, 2.6)[1]; m = lambda v: (sg * v[0], v[1], v[2])
+    h = V(c["hand"]); h = V((h.x + sg * w[0] * k * .5, h.y + w[1] * k, h.z + w[2] * k * .5)); L = .545
+    if h.length > L: h = h * (L / h.length)
+    p["hand." + s] = tuple(SHOULDER[s] + V((sg * h.x, h.y, h.z))); p["elbow." + s] = m(c["elbow"])
+    a = -math.radians(c["sway"]) * late / .22; p["aim." + s] = m(spin(c["aim"], a)); p["top." + s] = m(spin(c["top"], a))
+    p["clav." + s] = (0, sg * (-1.5 + 5 * w[2]), 13 * sg * -w[1] * min(1.0, c["swing"]))
+def walk(weapon):
+    c = CARRY[weapon]; tilt, turn = c.get("tilt", 0), c.get("turn", 0)
+    def pose(f):
+        f += MIDDLE; p = dict(BASE); p.update(STEPS.legs(f, Fitted, low=.010 + c.get("low", 0), bounce=.95, sway=.75, ahead=.045, reach=.990)); pel, che, hd = STEPS.wave("pelvis", f), STEPS.wave("chest", f), STEPS.wave("head", f)
+        hips = np.array((8, 0, turn * .4)) + pel * (.5, .42, .95); chest = np.array((17, tilt * -.8, turn)) + che * (.45, .55, .85); head = np.array((7, 0, turn * .2)) + hd * (.30, .30, .30)
+        p["hips_r"] = tuple(hips); p["spine"] = tuple((chest - hips) * .5); p["chest"] = tuple((chest - hips) * .5); p["neck"] = tuple((head - chest) * .45); p["head"] = tuple((head - chest) * .55)
+        carry(p, f, "R", c); carry(p, f, "L", HANG); return p
+    return pose
+for w_ in CARRY: A.clip("Walk" + w_, STEPS.n, walk(w_), loop=True, wind=(0, 11, 0))
+A.clip("Walk", STEPS.n, walk("Leech"), loop=True, wind=(0, 11, 0))
+print("WALKSPEED", round(STEPS.speed, 4))
 A.clip("Stop", 11, keyed([                                                              # the last step: the lean runs out, the chest straightens, the hands swing on and settle
     (0, {"hips": (-.020, .015, -.056), "hips_r": (4, 2, -18), "spine": (1, -1, 3), "chest": (2, -2, 1), "neck": (2, 0, 6), "head": (-2, 3, 10), "hand.R": (-.375, -.060, 1.100), "hand.L": (.240, -.350, 1.165), "aim.L": (-.36, -.86, -.08), "foot.L": (.100, -.215, .102), "foot_r.L": (-5, 0, 6)}, "io"),
     (4, {"hips": (-.034, .036, -.048), "hips_r": (-1, 4, -27), "spine": (-2, -3, 6), "chest": (-2, -3, 4), "head": (3, 2, 12), "hand.R": (-.365, -.066, 1.094), "hand.L": (.250, -.372, 1.215), "foot.L": (.112, -.165, .10)}, "io"), (11, {}, "io")], BASE))
@@ -346,8 +493,8 @@ def barrage(f):                                                                 
 A.clip("Barrage", 14, barrage, loop=True)
 
 A.clip("Shackle", 22, keyed([(0, {}, "io"),
-    (5, {"hand.R": (-.27, .02, 1.80), "aim.R": (-.05, .25, 1), "top.R": (0, 1, 0), "elbow.R": (-1, .2, 0), "hand.L": (.27, -.36, 1.32), "aim.L": (0, -1, .1), "top.L": (0, 0, 1), "chest": (-12, 0, -16), "hips": (0, .05, -.01), "head": (6, 0, 10)}, "out"),
-    (7, {"hand.R": (-.06, -.47, 1.10), "aim.R": (.05, -.75, -.7), "top.R": (0, -.6, .7), "elbow.R": (-1, .3, -.2), "hand.L": (.32, .02, 1.12), "chest": (22, 0, 18), "spine": (10, 0, 6), "hips": (0, -.09, -.17), "head": (-14, 0, -10)}, "snap"),
+    (4, {"hand.R": (-.27, .02, 1.80), "aim.R": (-.05, .25, 1), "top.R": (0, 1, 0), "elbow.R": (-.55, 1, -.2), "hand.L": (.27, -.36, 1.32), "aim.L": (0, -1, .1), "top.L": (0, 0, 1), "chest": (-12, 0, -16), "hips": (0, .05, -.01), "head": (6, 0, 10)}, "io"),
+    (7, {"hand.R": (-.06, -.47, 1.10), "aim.R": (.05, -.75, -.7), "top.R": (0, -.6, .7), "elbow.R": (-1, .3, -.2), "hand.L": (.32, .02, 1.12), "chest": (22, 0, 18), "spine": (10, 0, 6), "hips": (0, -.09, -.17), "head": (-14, 0, -10)}, "io"),                         # three frames down, so the eye can follow the slam
     (12, {"hand.R": (-.07, -.45, 1.08), "aim.R": (.05, -.7, -.75), "top.R": (0, -.6, .7), "elbow.R": (-1, .3, -.2), "hand.L": (.32, .02, 1.12), "chest": (20, 0, 15), "spine": (10, 0, 6), "hips": (0, -.08, -.16), "head": (-14, 0, -10)}, "io"), (22, {}, "io")], BASE))
 FAN = {"fix.R": (.5, 0, 0), "top.R": (0, 0, 1), "elbow.R": (-1, .3, -.6)}
 A.clip("FanFire", 22, keyed([(0, {}, "io"),
@@ -369,6 +516,36 @@ DOWN = {"hips": (0, .10, -.80), "hips_r": (-82, 0, 10), "spine": (-4, 0, 4), "ch
 A.clip("Death", 34, keyed([(0, {}, "io"), (6, {"hips": (0, .06, -.12), "chest": (-14, 6, -12), "head": (16, -8, 8)}, "snap"),
     (15, {"hips": (0, .05, -.46), "hips_r": (-6, 0, 12), "chest": (18, 0, 6), "spine": (12, 0, 0), "head": (20, 0, 0), "foot.R": (-.16, .24, .14), "foot_r.R": (45, 0, -10), "foot.L": (.15, -.20, .10), "hand.R": (-.32, -.16, 1.06), "hand.L": (.32, -.16, 1.04)}, "in"),
     (25, DOWN, "in"), (28, up(DOWN, {"hips": (0, .10, -.775)}), "out"), (34, DOWN, "io")], BASE))
+
+# From a shot or a skill straight into the walk, for every weapon. The clip begins at the moment of the shot, on top of the walking legs: the recoil
+# plays out while chest, arm and weapon leave the aim one after the other and swing round into the way this weapon is carried. The last frame is the
+# walk itself at the same step, so nothing has to be blended there. One clip for every foot the walk can begin with (the barrage, fired on the move: four).
+SKILL = {"Longsight": ("LongShot", 10), "Leech": ("Barrage", 0), "Anchor": ("Shackle", 7), "Cinder": ("FanFire", 6), "Halo": ("Sentry", 8)}
+ROUND = {  # on the way: (hand, muzzle) pushed outwards, so the weapon swings round the body and not through it
+    "Longsight": ((-.10, -.02, .05), (-.35, -.15, 1.1)), "Leech": ((-.12, 0, -.06), (-.55, 0, -.35)), "Anchor": ((-.13, -.04, .02), (-.45, -.20, -.15)),
+    "Cinder": ((-.11, 0, -.03), (-.50, 0, .30)), "Halo": ((-.14, .02, .06), (-.80, .10, .15))}
+def to_run(weapon, name, hit, n, begin, late=0):
+    go, last = walk(weapon), 13 if name == "Barrage" else None; push, swing = ROUND[weapon]; heavy = 2 if weapon == "Anchor" else 0
+    ease = lambda f, a, b: (lambda t: t * t * t * (t * (6 * t - 15) + 10))(min(1.0, max(0.0, (f - a) / (b - a))))
+    def pose(f):
+        src = A.poses[name]; a = src((hit + f) % 14) if last else src(min(hit + f, A.clips[name][0] if name in A.clips else hit + f)); b = go((begin + f) % STEPS.n); p = dict(b)
+        w = {"body": ease(f, late, n * .62 + late), "head": ease(f, late, n * .50 + late), "hand": ease(f, late + 1, n * .84), "aim": ease(f, late + 2 + heavy, n)}
+        turn = [(x - y) * .5 for x, y in zip(a["hips_r"], b["hips_r"])]                # the hips belong to the walk already: what they turned before is left to the spine
+        for k in ("spine", "chest"): p[k] = tuple((x + t) * (1 - w["body"]) + y * w["body"] for x, t, y in zip(a[k], turn, b[k]))
+        mix_ = lambda k, u: tuple(x * (1 - u) + y * u for x, y in zip(a[k], b[k]))
+        for k in ("neck", "head"): p[k] = mix_(k, w["head"])
+        for s in "LR":
+            p["clav." + s] = mix_("clav." + s, w["body"])
+            for k in ("hand.", "elbow.", "fix."): p[k + s] = mix_(k + s, w["hand"])
+            for k in ("aim.", "top."): p[k + s] = mix_(k + s, w["aim"])
+        up_, ar = math.sin(math.pi * w["hand"]), math.sin(math.pi * w["aim"]); add = lambda k, d, u: p.__setitem__(k, tuple(x + y * u for x, y in zip(p[k], d)))
+        add("hand.R", push, up_); add("aim.R", swing, ar); add("chest", (3, 0, -7), math.sin(math.pi * w["body"]))
+        return p
+    return n, pose
+for w_ in CARRY:
+    for i_ in range(2): A.clip("AttackToRun%s%d" % (w_, i_), *to_run(w_, "Attack", 6, 17, i_ * STEPS.n // 2))
+    c_, h_ = SKILL[w_]; k_ = 4 if c_ == "Barrage" else 2
+    for i_ in range(k_): A.clip("SkillToRun%s%d" % (w_, i_), *to_run(w_, c_, h_, 22, i_ * STEPS.n // k_, late={"Barrage": 0, "FanFire": 6}.get(c_, 3)))
 
 def layout(size=2048):
     """Large clean pieces instead of thousands of splinters, so the picture stays sharp from far away. The face gets the most room."""
