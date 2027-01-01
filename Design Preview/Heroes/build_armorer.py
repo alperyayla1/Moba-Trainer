@@ -17,7 +17,7 @@ random.seed(7)
 C = lambda hex, dark, light, rough=.75, metal=0, glow=0, **k: dict(hex=hex, dark=dark, light=light, rough=rough, metal=metal, glow=glow, **k)
 STEEL = C("A9AFBD", "474B5A", "F6F8FF", .28, .9, brush=.2, fold=.4)
 BLK = dict(fold=.17, sky=.24, ao=.75, brush=.16, grain=.05)
-SKIN = ("B8A2AA", "F2E1DC", "FDEEE8")                                                    # shadow, skin, light: pale, with a little warmth (chalk white until v58)
+SKIN = ("B8A2AA", "F2E1DC", "FDEEE8")                                                    # shadow, skin, light: pale, with a little warmth
 SHIRT_END, SHIRT_WAS = 1.2520, 1.2840                                                    # where the tank top ends above the belt, and where the picture ended it
 M = paint.palette({
     "phone": C("2E313B", "0D0E13", "7B8294", .42, .3, fold=.3, sky=.2, ao=.6, brush=.1), "strap": C("33353F", "101116", "6C7080", .6, wear=.2, fold=.25, sky=.2, ao=.7, brush=.25),
