@@ -17,6 +17,10 @@ namespace MobaTrainer.Gameplay
         [Tooltip("Shortest time the cast animation is shown.")]
         public float minCastShow = 0.35f;
 
+        [Tooltip("The Animator has a looping Dance state.")]
+        public bool hasDance;
+
+        private PlayerController controller;
         private PlayerAbilities abilities;
         private PlayerAttack attack;
         private Vector3 lastPos;
@@ -31,12 +35,15 @@ namespace MobaTrainer.Gameplay
             if (animator == null) animator = GetComponentInChildren<Animator>();
             abilities = GetComponentInParent<PlayerAbilities>();
             attack = GetComponentInParent<PlayerAttack>();
+            controller = GetComponentInParent<PlayerController>();
             if (animator != null) animator.applyRootMotion = false;
         }
 
         private void OnEnable()
         {
             lastPos = transform.position;
+            state = "";
+            castTimer = 0f;
             if (abilities != null) abilities.AbilityCast += OnAbilityCast;
         }
 
@@ -87,6 +94,11 @@ namespace MobaTrainer.Gameplay
             {
                 Go("Walk", 0.12f, false);
                 animator.speed = Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.6f, 2.2f);
+            }
+            else if (hasDance && controller != null && controller.Dancing)
+            {
+                Go("Dance", 0.25f, false);
+                animator.speed = 1f;
             }
             else
             {

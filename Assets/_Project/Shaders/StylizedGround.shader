@@ -1,20 +1,20 @@
-// Arena floor: a painted colour map (baked by GroundBake) lit by the sun with shadows and the brazier
-// lights, with an animated river (mask R) and glowing lava (mask G). Past the arena it sinks into the
-// forest's haze instead of black.
+// Stylized stone-plaza ground: procedural flagstones (running bond) with grout, per-stone tint,
+// soft moss and dirt patches, lit by the main light with shadows, fading to dark beyond the arena.
 Shader "MobaTrainer/StylizedGround"
 {
     Properties
     {
-        _BaseMap ("Painted Colour", 2D) = "gray" {}
-        _MaskMap ("Masks (R water, G lava)", 2D) = "black" {}
-        _Extent ("Half Size Covered By The Maps", Float) = 36
-        _Outer ("Outside Colour", Color) = (0.03,0.07,0.08,1)
+        _StoneA ("Stone A", Color) = (0.60,0.63,0.62,1)
+        _StoneB ("Stone B", Color) = (0.50,0.54,0.54,1)
+        _Grout ("Grout", Color) = (0.28,0.31,0.28,1)
+        _Moss ("Moss", Color) = (0.36,0.50,0.22,1)
+        _Dirt ("Dirt", Color) = (0.38,0.33,0.24,1)
+        _Outer ("Outside Colour", Color) = (0.07,0.09,0.08,1)
+        _TileSize ("Tile Size", Float) = 1.15
+        _GroutWidth ("Grout Width", Range(0.005,0.2)) = 0.045
+        _MossAmount ("Moss Amount", Range(0,1)) = 0.5
         _Radius ("Arena Radius", Float) = 20
-        _EdgeFade ("Edge Fade", Float) = 14
-        _WaterDeep ("Water Deep", Color) = (0.03,0.13,0.17,1)
-        _WaterShallow ("Water Shallow", Color) = (0.10,0.36,0.36,1)
-        _Caustic ("Water Light Lines", Color) = (0.36,0.90,0.82,1)
-        [HDR] _Lava ("Lava Glow", Color) = (3.2,0.85,0.12,1)
+        _EdgeFade ("Edge Fade", Float) = 4
     }
     SubShader
     {
@@ -23,9 +23,8 @@ Shader "MobaTrainer/StylizedGround"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)
-            float4 _BaseMap_ST; float4 _MaskMap_ST;
-            half4 _Outer; half4 _WaterDeep; half4 _WaterShallow; half4 _Caustic; half4 _Lava;
-            float _Extent; float _Radius; float _EdgeFade;
+            half4 _StoneA; half4 _StoneB; half4 _Grout; half4 _Moss; half4 _Dirt; half4 _Outer;
+            float _TileSize; float _GroutWidth; float _MossAmount; float _Radius; float _EdgeFade;
         CBUFFER_END
         ENDHLSL
 
@@ -36,19 +35,12 @@ Shader "MobaTrainer/StylizedGround"
             Cull Off
 
             HLSLPROGRAM
-            #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
-            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-
-            TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
-            TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap);
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionHCS : SV_POSITION; float3 positionWS : TEXCOORD0; float fog : TEXCOORD1; };
@@ -62,82 +54,62 @@ Shader "MobaTrainer/StylizedGround"
                 return OUT;
             }
 
-            float2 h22(float2 p) { float3 q = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.xx + q.yz) * q.zy); }
-            // Distance between the two nearest drifting points: thin where cells meet (water light lines).
-            float cells(float2 p, float t)
+            float hash21(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
+            float vnoise(float2 p)
             {
-                float2 n = floor(p), f = frac(p); float a = 8, b = 8;
-                for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++)
-                {
-                    float2 g = float2(i, j), o = h22(n + g);
-                    o = 0.5 + 0.38 * sin(t + 6.2831 * o);
-                    float d = length(g + o - f);
-                    if (d < a) { b = a; a = d; } else b = min(b, d);
-                }
-                return b - a;
+                float2 i = floor(p), f = frac(p);
+                float2 u = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(hash21(i), hash21(i + float2(1,0)), u.x), lerp(hash21(i + float2(0,1)), hash21(i + float2(1,1)), u.x), u.y);
             }
+            float fbm(float2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.1 + 7.3) * 0.3 + vnoise(p * 4.3 + 1.7) * 0.15; }
 
             half4 frag (Varyings IN) : SV_Target
             {
                 float2 w = IN.positionWS.xz;
-                float2 uv = w / (2.0 * _Extent) + 0.5;
-                half2 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, uv).rg;
-                half water = smoothstep(0.30, 0.42, mask.r);
+                float2 p = w / _TileSize;
+                float row = floor(p.y);
+                p.x += fmod(abs(row), 2.0) * 0.5;               // running bond
+                float2 cell = floor(p);
+                float2 f = frac(p);
+                float2 fw = max(fwidth(p), 1e-4);
 
-                half3 col; half3 glow = 0; half spec = 0;
-                if (mask.r > 0.02)
-                {
-                    float t = _Time.y;
-                    float2 wob = float2(sin(w.y * 2.1 + t * 0.9), cos(w.x * 1.9 + t * 0.8)) * 0.05;
-                    col = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv + wob * water / (2.0 * _Extent)).rgb;
-                    float c1 = cells(w * 0.95 + wob * 2 + float2(t * 0.05, 0), t * 0.7);
-                    float c2 = cells(w * 1.7 - wob * 2 + 7.3, t * 0.9);
-                    half lines = smoothstep(0.13, 0.0, c1) * 0.8 + smoothstep(0.10, 0.0, c2) * 0.28;
-                    half deep = smoothstep(0.42, 0.95, mask.r);
-                    half3 tint = lerp(_WaterShallow.rgb, _WaterDeep.rgb, deep);
-                    half3 body = lerp(col * tint * 3.2, tint, 0.45 + 0.35 * deep);
-                    // Soft foam that breathes along the bank.
-                    float bank = mask.r + sin(t * 0.8 + w.x * 1.3 + w.y) * 0.02 + (c2 - 0.3) * 0.05;
-                    half foam = smoothstep(0.33, 0.37, bank) * smoothstep(0.47, 0.39, bank);
-                    body += _Caustic.rgb * lines * lerp(0.42, 0.20, deep) + _Caustic.rgb * foam * 0.45;
-                    col = lerp(col, body, water);
-                    spec = water * lines;
-                }
-                else col = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv).rgb;
+                // Grout lines with a little wobble so it doesn't look like a grid.
+                float wob = (vnoise(w * 3.0) - 0.5) * 0.03;
+                float2 d = min(f, 1.0 - f) + wob;
+                float edge = min(d.x, d.y);
+                float grout = 1.0 - smoothstep(_GroutWidth - fw.x, _GroutWidth + fw.x, edge);
+                float bevel = smoothstep(_GroutWidth, _GroutWidth + 0.12, edge);   // darker stone rims
 
-                if (mask.g > 0.01)
-                {
-                    float pulse = 0.78 + 0.22 * sin(_Time.y * 1.3 + w.x * 0.7 + w.y * 0.5);
-                    float flow = cells(w * 1.6, _Time.y * 0.5);
-                    glow = _Lava.rgb * mask.g * mask.g * pulse * lerp(0.45, 1.0, smoothstep(0.0, 0.5, flow));
-                }
+                float h = hash21(cell);
+                half3 stone = lerp(_StoneA.rgb, _StoneB.rgb, h);
+                stone *= lerp(0.9, 1.06, vnoise(w * 1.7 + h * 10.0));
+                stone *= lerp(0.82, 1.0, bevel);
 
-                InputData inputData = (InputData)0;
-                inputData.positionWS = IN.positionWS;
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionHCS);
+                half3 col = lerp(stone, _Grout.rgb, grout);
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(IN.positionWS));
-                half ao = 1;
-                #if defined(_SCREEN_SPACE_OCCLUSION)
-                ao = SampleAmbientOcclusion(inputData.normalizedScreenSpaceUV);
-                #endif
-                half3 light = sun.color * saturate(sun.direction.y) * sun.shadowAttenuation * lerp(1, ao, 0.35) + SampleSH(half3(0, 1, 0)) * ao;
-                #if defined(_ADDITIONAL_LIGHTS)
-                uint count = GetAdditionalLightsCount();
-                LIGHT_LOOP_BEGIN(count)
-                    Light l = GetAdditionalLight(lightIndex, IN.positionWS);
-                    light += l.color * l.distanceAttenuation * saturate(l.direction.y * 0.7 + 0.3);
-                LIGHT_LOOP_END
-                #endif
-                half3 lit = col * light + glow + _Caustic.rgb * spec * sun.shadowAttenuation * 0.10;
+                // Moss creeps into the grout first, then covers patches.
+                float m = fbm(w * 0.18);
+                float mossMask = saturate((m - (1.0 - _MossAmount)) * 3.0);
+                mossMask = saturate(mossMask + grout * saturate(m * 1.6 - 0.35));
+                half3 moss = _Moss.rgb * lerp(0.8, 1.15, vnoise(w * 4.0));
+                col = lerp(col, moss, mossMask * 0.85);
 
+                float dirt = saturate((fbm(w * 0.09 + 31.0) - 0.62) * 3.5);
+                col = lerp(col, _Dirt.rgb, dirt * 0.6);
+
+                // Lighting: main light (with shadows) + soft ambient.
+                float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
+                Light light = GetMainLight(shadowCoord); // brazier glow on the floor is an additive decal, not a light
+                float ndl = saturate(light.direction.y);
+                half3 lit = col * (light.color * ndl * light.shadowAttenuation) + col * SampleSH(float3(0,1,0));
+
+                // Darken toward and past the arena edge (soft "fog of war" ring).
                 float r = length(w);
-                half outside = smoothstep(_Radius - 0.5, _Radius + _EdgeFade, r);
-                lit = lerp(lit, _Outer.rgb, outside * outside * (3 - 2 * outside));
-                // A slightly darker band just past the border, so the playable circle stays readable.
-                lit *= 1 - 0.30 * smoothstep(_Radius - 0.4, _Radius + 0.5, r);
+                float outside = smoothstep(_Radius - 1.0, _Radius + _EdgeFade, r);
+                lit = lerp(lit, _Outer.rgb, outside);
 
-                return half4(MixFog(lit, IN.fog), 1);
+                lit = MixFog(lit, IN.fog);
+                return half4(lit, 1);
             }
             ENDHLSL
         }
@@ -148,26 +120,11 @@ Shader "MobaTrainer/StylizedGround"
             Tags { "LightMode"="DepthOnly" }
             ZWrite On
             ColorMask R
-            Cull Off
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             float4 vert (float4 positionOS : POSITION) : SV_POSITION { return TransformObjectToHClip(positionOS.xyz); }
             half frag () : SV_Target { return 0; }
-            ENDHLSL
-        }
-
-        Pass
-        {
-            Name "DepthNormals"
-            Tags { "LightMode"="DepthNormals" }
-            ZWrite On
-            Cull Off
-            HLSLPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
-            float4 vert (float4 positionOS : POSITION) : SV_POSITION { return TransformObjectToHClip(positionOS.xyz); }
-            half4 frag () : SV_Target { return half4(0, 1, 0, 0); }
             ENDHLSL
         }
     }

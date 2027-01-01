@@ -163,6 +163,34 @@ namespace MobaTrainer.EditorTools
                 Wait(25); while (Waiting) { Keep(flow); yield return null; }
                 Shot("50_hero" + h, (new Vector3(-5f, 6.5f, -13f), new Vector3(42f, 0f, 0f)));
             }
+            // Every dance at a few moments, then the Armorer's swap frame by frame (standing, then on the move).
+            var close = (new Vector3(-5f, 4.6f, -11.5f), new Vector3(32f, 0f, 0f));
+            for (int h = 0; h < roster.heroes.Length; h++)
+            {
+                roster.Apply(h);
+                player.ResetPlayer(from);
+                Wait(10); while (Waiting) { Keep(flow); yield return null; }
+                player.Dance();
+                for (int i = 0; i < 6; i++)
+                {
+                    Wait(i == 0 ? 40 : 75); while (Waiting) { Keep(flow); yield return null; }
+                    Shot("7" + h + "_dance" + i, close);
+                }
+            }
+            roster.Apply(2);
+            for (int run = 0; run < 2; run++)
+            {
+                player.ResetPlayer(from);
+                if (run == 1) player.Motor.MoveTo(from + new Vector3(8f, 0f, 0f));
+                Wait(20); while (Waiting) { Keep(flow); yield return null; }
+                Cast(player, 1, from + Vector3.forward * 5f);
+                for (int i = 0; i < 10; i++)
+                {
+                    Wait(6); while (Waiting) { Keep(flow); yield return null; }
+                    Vector3 p = player.transform.position;
+                    Shot("8" + run + "_swap" + i, (p + new Vector3(0f, 4.6f, -6.5f), new Vector3(32f, 0f, 0f)));
+                }
+            }
             // The Armorer's five weapons: a basic attack and the weapon's Q on a dummy.
             roster.Apply(2);
             var kit = player.GetComponent<ArsenalKit>();

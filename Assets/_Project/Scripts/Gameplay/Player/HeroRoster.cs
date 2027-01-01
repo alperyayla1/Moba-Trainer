@@ -34,6 +34,8 @@ namespace MobaTrainer.Gameplay
             public float attackRange = 5.5f;
             [Tooltip("Attacks per second (the drills run at 2x the reference rate).")]
             public float attacksPerSecond = 1.25f;
+            [Tooltip("How much of a bonus counts: bonus attack speed is a share of this ratio, not of the base rate (1 = the same).")]
+            public float attackSpeedRatio = 1f;
             [Range(0.05f, 0.6f)] public float windupFraction = 0.18839f;
             public float attackDamage = 40f;
             [Tooltip("Extreme Survivor: base AD multiplier relative to the default kit (40 AD).")]

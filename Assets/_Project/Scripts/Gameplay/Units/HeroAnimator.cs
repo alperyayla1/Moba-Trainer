@@ -36,6 +36,9 @@ namespace MobaTrainer.Gameplay
         [Tooltip("Seconds in the ready stance (Idle) after an attack or skill before the body straightens into the stance of its weapon.")]
         public float stanceDelay = 0.6f;
 
+        [Tooltip("The swap is a leap of the whole body (Armorer), also on the move: seconds until the weapons change hands / until he has landed. 0 = upper body only.")]
+        public float swapHands, swapLanded;
+
         [Header("Weight (looks only)")]
         [Tooltip("Seconds the body needs to swing into a new direction.")]
         public float turnTime = 0.065f;
@@ -51,6 +54,7 @@ namespace MobaTrainer.Gameplay
         private PlayerAttack attack;
         private PlayerAbilities abilities;
         private ArsenalKit kit;
+        private PlayerController controller;
         private PoseBlend body;
 
         private Vector3 lastPos;
@@ -92,6 +96,7 @@ namespace MobaTrainer.Gameplay
             attack = GetComponentInParent<PlayerAttack>();
             abilities = GetComponentInParent<PlayerAbilities>();
             kit = GetComponentInParent<ArsenalKit>();
+            controller = GetComponentInParent<PlayerController>();
             baseRotation = transform.localRotation;
             if (animator != null && !animator.TryGetComponent(out body)) body = animator.gameObject.AddComponent<PoseBlend>();
             if (kit == null) return;
@@ -127,7 +132,10 @@ namespace MobaTrainer.Gameplay
             if (abilities != null) abilities.AbilityCast -= OnAbilityCast;
             if (attack != null) attack.AttackCommitted -= OnAttackCommitted;
             if (unit != null) unit.Damaged -= OnDamaged;
+            if (kit != null) kit.HandsHeldBack = kit.HandsEmpty = false;
         }
+
+        private bool Leaping => action != null && swapLanded > 0f && action.name == "Swap";
 
         private void OnAttackCommitted(Unit target) => attackCommitted = true;
 
@@ -142,7 +150,7 @@ namespace MobaTrainer.Gameplay
 
         private void OnDamaged(Unit u, float amount, Unit source)
         {
-            if (action != null || hitCooldown > 0f || amount <= 0f || !u.IsAlive) return;
+            if (action != null || baseState == "Dance" || hitCooldown > 0f || amount <= 0f || !u.IsAlive) return;
             hitCooldown = HitGap;
             Play("Hit", 0f, false);
         }
@@ -178,6 +186,7 @@ namespace MobaTrainer.Gameplay
             toRun = null;
             time = 0f;
             looping = loop;
+            if (kit != null) kit.HandsHeldBack = Leaping;
             // Before the hit frame the clip runs at the speed that makes it land on time, afterwards at its own.
             lead = c.hit > 0f && hitIn > 0.01f ? Mathf.Clamp(c.hit / hitIn, 0.5f, 5f) : 1f;
             restart = true;                                    // on the whole body too if it stands, even if it is the same clip again
@@ -248,6 +257,18 @@ namespace MobaTrainer.Gameplay
             dead = false;
 
             UpdateAction(dt, moving);
+            bool leaping = Leaping, dancing = action == null && !moving && controller != null && controller.Dancing && Find("Dance") != null;
+            if (kit != null) { kit.HandsHeldBack = leaping && time < swapHands; kit.HandsEmpty = dancing; }
+            if (dancing)
+            {
+                toRun = null;
+                alert = restart = false;
+                still = 0f;
+                animator.SetFloat(ActionSpeed, 1f);
+                Base("Dance", 0.30f, 0f);
+                Upper(false);
+                return;
+            }
             if (toRun != null)
             {
                 toRunTime += dt * walkRate;
@@ -266,7 +287,7 @@ namespace MobaTrainer.Gameplay
                 still = 0f;
             }
             still = action == null && !moving && (baseState == "Idle" || baseState == stance) ? still + dt : 0f;
-            if (action != null && !moving)
+            if (action != null && (!moving || leaping))
             {
                 if (restart) baseState = "";
                 Base(action.name, 0.10f, time);
@@ -296,7 +317,7 @@ namespace MobaTrainer.Gameplay
             restart = false;
             walkRate = Mathf.Clamp(speed / Mathf.Max(0.1f, walkClipSpeed), 0.55f, 2.4f);
             animator.SetFloat(WalkSpeed, walkRate);
-            Upper((action != null && moving) || toRun != null);
+            Upper((action != null && moving && !leaping) || toRun != null);
         }
 
         /// <summary>After the motor has turned the unit: the body follows a moment later and leans with its own weight.</summary>
@@ -340,7 +361,7 @@ namespace MobaTrainer.Gameplay
             // their own way into the walk, which begins right when the shot leaves.
             bool own = attackToRun != null && (action.name == "Attack" || action.name == SkillClips[actionWeapon]);
             if (moving && own && action.hit > 0f && time >= action.hit) Leave();
-            else if (time >= action.length || (moving && time > action.hit + 0.16f && action.name != "Swap")) Stop();
+            else if (time >= action.length || (moving && Leaping && time >= swapLanded) || (moving && time > action.hit + 0.16f && action.name != "Swap")) Stop();
         }
 
         private void Base(string state, float flow, float at)

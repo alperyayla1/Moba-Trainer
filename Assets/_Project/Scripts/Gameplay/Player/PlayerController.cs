@@ -45,6 +45,8 @@ namespace MobaTrainer.Gameplay
         private bool inputEnabled = true;
         public bool ScenarioControlLocked { get; set; }
         public bool AttackMoveArmed { get; private set; }
+        /// <summary>Dancing (Ctrl + 3) until the next order, attack, spell or death. Looks only.</summary>
+        public bool Dancing { get; private set; }
         public Vector3 CursorGround { get; private set; }
 
         /// <summary>Distinct player actions (orders + casts), for APM.</summary>
@@ -60,7 +62,7 @@ namespace MobaTrainer.Gameplay
             Attack = GetComponent<PlayerAttack>();
             Abilities = GetComponent<PlayerAbilities>();
             if (worldCamera == null) worldCamera = Camera.main;
-            Abilities.AbilityCast += (_, __, ___) => ActionCount++;
+            Abilities.AbilityCast += (_, __, ___) => { ActionCount++; Dancing = false; };
             Abilities.commandSink = Submit;
         }
 
@@ -71,6 +73,7 @@ namespace MobaTrainer.Gameplay
             Attack.ResetAttack();
             Abilities.ResetAbilities();
             AttackMoveArmed = false;
+            Dancing = false;
             ActionCount = 0;
             pending.Clear();
             UpdateCursorTint();
@@ -91,7 +94,9 @@ namespace MobaTrainer.Gameplay
         /// Runs a player command now, or after the simulated ping and/or on the next 30 Hz server tick.
         /// Visual feedback (click markers) stays instant, like in an online client.
         /// </summary>
-        public void Submit(System.Action command)
+        public void Submit(System.Action command) => Send(() => { Dancing = false; command(); });
+
+        private void Send(System.Action command)
         {
             if (ScenarioControlLocked) return;
             SettingsData s = SettingsManager.Current;
@@ -103,6 +108,15 @@ namespace MobaTrainer.Gameplay
             float due = Time.time + s.simulatedLatencyMs / 1000f;
             if (s.serverTick) due = Mathf.Ceil(due / TickInterval) * TickInterval;
             pending.Add(new Command { due = due, run = command });
+        }
+
+        /// <summary>Stands still and dances, unless a shot or spell is on its way.</summary>
+        public void Dance()
+        {
+            if (!Unit.IsAlive || Attack.IsLockedIn || Abilities.IsCasting || Abilities.IsCharging || Abilities.IsLocked) return;
+            Attack.OrderStop();
+            Motor.Stop();
+            Dancing = true;
         }
 
         private void FlushCommands()
@@ -126,6 +140,7 @@ namespace MobaTrainer.Gameplay
         private void Update()
         {
             FlushCommands();
+            if (Dancing && (!Unit.IsAlive || Motor.HasDestination || Motor.IsDashing || Attack.CurrentState == PlayerAttack.State.Windup || Abilities.IsCasting || Abilities.IsCharging)) Dancing = false;
             InputManager input = InputManager.Instance;
             CursorService cursor = CursorService.Instance;
             if (input == null || cursor == null || worldCamera == null) return;
@@ -184,6 +199,14 @@ namespace MobaTrainer.Gameplay
             {
                 AttackMoveArmed = false;
                 IssueAttackMove();
+            }
+
+            // Dance: stand still (no idle auto-attacks) until the next order.
+            if (InputManager.DancePressed)
+            {
+                AttackMoveArmed = false;
+                Abilities.CancelAiming();
+                Send(Dance);
             }
 
             // 5) Stop / Hold.

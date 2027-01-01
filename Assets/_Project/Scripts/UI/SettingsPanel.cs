@@ -38,9 +38,9 @@ namespace MobaTrainer.UI
         private static readonly string[] WindowLabels = { "Borderless", "Fullscreen", "Windowed" };
         private static readonly string[] CastModeLabels = { "Normal", "Quick", "Quick + Indicator" };
         private static readonly string[] BlinkKeyLabels = { "D", "F" };
-        private static readonly string[] HeroLabels = { "Wayfarer", "Arcanist (mage)", "Armorer (5 weapons)", "Wayfarer (anime)", "Wayfarer (Tripo)" };
+        private static readonly string[] HeroLabels = { "Wayfarer", "Arcanist (mage)", "Armorer (5 weapons)", "Wayfarer (anime)", "Wayfarer (Tripo)", "Wayfarer (Choke)", "Wayfarer (simple)", "Arcanist (simple)" };
         /// <summary>Who the combat and cast settings are changed for: 0 = everyone at once, then the champions.</summary>
-        private static readonly string[] ScopeLabels = { "All champions", "Wayfarer", "Arcanist", "Armorer", "Wayfarer (anime)", "Wayfarer (Tripo)" };
+        private static readonly string[] ScopeLabels = { "All champions", "Wayfarer", "Arcanist", "Armorer", "Wayfarer (anime)", "Wayfarer (Tripo)", "Wayfarer (Choke)", "Wayfarer (simple)", "Arcanist (simple)" };
         private static readonly string[] LockLabels = { "Free", "Locked" };
         private static readonly GameAction[] CastKeys = { GameAction.AbilityQ, GameAction.AbilityW, GameAction.AbilityE, GameAction.Blink };
 

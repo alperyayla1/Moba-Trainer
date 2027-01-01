@@ -105,11 +105,11 @@ namespace MobaTrainer.Persistence
         public bool queueAbilities = false;
         public bool autoAttackWhenIdle = true;
         public bool showRangeOnAttackMove = true;
-        /// <summary>Played character: 0 = Wayfarer, 1 = Arcanist (artillery mage), 2 = Armorer (five weapons), 3 = Wayfarer (anime), 4 = Wayfarer (Tripo). See HeroRoster.</summary>
+        /// <summary>Played character: 0 = Wayfarer, 1 = Arcanist (artillery mage), 2 = Armorer (five weapons), 3 = Wayfarer (anime), 4 = Wayfarer (Tripo), 5 = Wayfarer (Choke), 6 = Wayfarer (simple), 7 = Arcanist (simple). See HeroRoster.</summary>
         public int hero = 0;
 
         // The combat and cast settings above count for every champion; one that was set up on its own uses these instead.
-        public const int HeroCount = 5;
+        public const int HeroCount = 8;
         public ChampionSettings[] champions = NewChampions();
 
         private static ChampionSettings[] NewChampions()

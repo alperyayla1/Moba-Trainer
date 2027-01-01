@@ -90,7 +90,18 @@ namespace MobaTrainer.Input
 
         public InputAction Get(GameAction action) => actions[(int)action];
 
-        public bool Pressed(GameAction action) => actions[(int)action].WasPressedThisFrame();
+        /// <summary>Ctrl + 3: the champion dances. A fixed chord, like in online MOBAs.</summary>
+        public static bool DancePressed
+        {
+            get
+            {
+                Keyboard k = Keyboard.current;
+                return k != null && k.ctrlKey.isPressed && k.digit3Key.wasPressedThisFrame;
+            }
+        }
+
+        public bool Pressed(GameAction action) => actions[(int)action].WasPressedThisFrame()
+            && !(DancePressed && BindingPath(action) == "<Keyboard>/3");      // the chord is not also an item key
         public bool Released(GameAction action) => actions[(int)action].WasReleasedThisFrame();
         public bool Held(GameAction action) => actions[(int)action].IsPressed();
 

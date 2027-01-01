@@ -99,6 +99,7 @@ namespace MobaTrainer.ExtremeSurvivor
         private struct Zone { public Vector3 pos; public float radius, until, slow; }
         private readonly List<Zone> zones = new List<Zone>();
         private float time;
+        private readonly float attackSpeedRatio = 1f;
 
         public SurvivorItemSystem(SurvivorConfig cfg, PlayerController player)
         {
@@ -112,7 +113,7 @@ namespace MobaTrainer.ExtremeSurvivor
             HeroRoster roster = player.GetComponent<HeroRoster>();
             HeroRoster.Hero hero = roster != null ? roster.CurrentHero : null;
             baseAD = cfg.baseAD * (hero != null ? hero.survivorADScale : 1f);
-            if (hero != null) hpScale = hero.maxHealth / 600f;
+            if (hero != null) { hpScale = hero.maxHealth / 600f; attackSpeedRatio = hero.attackSpeedRatio; }
             slots = new OwnedItem[Mathf.Max(1, cfg.itemSlots)];
             Recalculate(true);
         }
@@ -251,7 +252,7 @@ namespace MobaTrainer.ExtremeSurvivor
             AD = ad;
             AP = ap * apMult;
             CDR = Mathf.Clamp(cdr, 0f, cfg.cdrCap);
-            AttackSpeed = origAttackSpeed * (1f + aspd);
+            AttackSpeed = origAttackSpeed * (1f + aspd * attackSpeedRatio);
             MoveSpeed = origMove + ms * 0.01f;
 
             // Max HP: keep the same missing-health amount when it grows.

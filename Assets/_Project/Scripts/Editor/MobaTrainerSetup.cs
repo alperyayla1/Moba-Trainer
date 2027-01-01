@@ -16,7 +16,7 @@ namespace MobaTrainer.EditorTools
     /// <summary>
     /// One-click project setup: import settings, generated textures, materials, theme, ability data,
     /// prefabs and the Main scene. Safe to re-run (it rebuilds generated assets and the scene).
-    /// Menu: Tools â–¸ MOBA Trainer â–¸ Build Main Scene
+    /// Menu: Tools ▸ MOBA Trainer ▸ Build Main Scene
     /// </summary>
     public static partial class MobaTrainerSetup
     {
@@ -53,7 +53,7 @@ namespace MobaTrainer.EditorTools
         }
 
         /// <summary>Bump whenever the builder output changes; the editor rebuilds the scene automatically.</summary>
-        public const int SceneVersion = 60;
+        public const int SceneVersion = 61;
 
         /// <summary>
         /// Starfall Circuit (experimental roguelike mode, Scripts/RiftSurvivor) is switched off for now:
@@ -517,7 +517,7 @@ namespace MobaTrainer.EditorTools
             AssetDatabase.AddObjectToAsset(fa.atlasTexture, fa);
             fa.material.name = variant + " Material";
             AssetDatabase.AddObjectToAsset(fa.material, fa);
-            fa.TryAddCharacters(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~Â·Ã—â€¹â€ºâ€“â€¦", out _);
+            fa.TryAddCharacters(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×‹›–…", out _);
             EditorUtility.SetDirty(fa);
             AssetDatabase.SaveAssets();
             return fa;
@@ -570,7 +570,15 @@ namespace MobaTrainer.EditorTools
                 particle = MakeMaterial("ParticleGlow", FindShader("MobaTrainer/ParticleGlow")),
             };
 
-            // The floor's textures and colours are set when the map is built (BakeGround).
+            m.floor.SetFloat("_Radius", ArenaRadius);
+            m.floor.SetFloat("_TileSize", 1.15f);
+            m.floor.SetFloat("_MossAmount", 0.5f);
+            m.floor.SetColor("_StoneA", new Color(0.60f, 0.63f, 0.62f, 1f));
+            m.floor.SetColor("_StoneB", new Color(0.50f, 0.54f, 0.54f, 1f));
+            m.floor.SetColor("_Grout", new Color(0.28f, 0.31f, 0.28f, 1f));
+            m.floor.SetColor("_Moss", new Color(0.36f, 0.50f, 0.22f, 1f));
+            m.floor.SetColor("_Dirt", new Color(0.38f, 0.33f, 0.24f, 1f));
+            m.floor.SetColor("_Outer", Palette.Hex(0x121715));
 
             m.playerBody.SetColor("_BaseColor", Palette.Player);
             m.playerBody.SetFloat("_Smoothness", 0.45f);

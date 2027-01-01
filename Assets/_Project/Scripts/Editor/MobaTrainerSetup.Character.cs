@@ -401,6 +401,8 @@ namespace MobaTrainer.EditorTools
             if (idle == null) sIdle.speed = 0f;                      // frozen first walk frame
             var sWalk = sm.AddState("Walk"); sWalk.motion = walk;
             var sCast = sm.AddState("Cast"); sCast.motion = cast;
+            AnimationClip dance = MoveClips(RiggedDir + "/", "ChokeHero").Find(c => c.name == "Dance");
+            if (dance != null) sm.AddState("Dance").motion = dance;
             sm.defaultState = sIdle;
             EditorUtility.SetDirty(ctrl);
 
@@ -458,6 +460,7 @@ namespace MobaTrainer.EditorTools
             driver.animator = animator;
             driver.walkClipSpeed = 0.69f * (HeroHeight / 0.977f);
             driver.castClipLength = cast.length;
+            driver.hasDance = dance != null;
 
             var flash = new Renderer[renderers.Length];
             for (int i = 0; i < renderers.Length; i++) flash[i] = renderers[i];

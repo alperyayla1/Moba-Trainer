@@ -28,7 +28,7 @@ namespace MobaTrainer.EditorTools
         /// <summary>Clips named Stand + weapon: how the hero stands with that weapon in the main hand.</summary>
         private const string StancePrefix = "Stand", WalkPrefix = "Walk";
 
-        private static bool IsLoop(string clip) => clip == "Idle" || clip.StartsWith(StancePrefix) || clip.StartsWith(WalkPrefix) || clip == "Barrage" || clip == "Charge";
+        private static bool IsLoop(string clip) => clip == "Idle" || clip.StartsWith(StancePrefix) || clip.StartsWith(WalkPrefix) || clip == "Barrage" || clip == "Charge" || clip == "Dance";
 
         private static ModelImporter ImportModel(string path, bool animated)
         {
@@ -62,6 +62,20 @@ namespace MobaTrainer.EditorTools
             }
             if (dirty) importer.SaveAndReimport();
             return importer;
+        }
+
+        /// <summary>
+        /// Clips added later live next to the model in "&lt;name&gt;_Moves.fbx" (only the skeleton, made by
+        /// Design Preview/Heroes/dances.py): the dance, and the Armorer's leap when he swaps weapons.
+        /// </summary>
+        private static List<AnimationClip> MoveClips(string dir, string name)
+        {
+            var found = new List<AnimationClip>();
+            string path = dir + name + "_Moves.fbx";
+            if (ImportModel(path, true) == null) return found;
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
+                if (o is AnimationClip c && !c.name.StartsWith("__preview__")) found.Add(c);
+            return found;
         }
 
         /// <summary>URP Lit material from a baked atlas: BaseColor, MetallicSmoothness, Emission.</summary>
@@ -106,6 +120,8 @@ namespace MobaTrainer.EditorTools
             var clips = new Dictionary<string, AnimationClip>();
             foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(fbx))
                 if (o is AnimationClip c && !c.name.StartsWith("__preview__")) clips[c.name] = c;
+            List<AnimationClip> moves = MoveClips(dir, hero);
+            foreach (AnimationClip c in moves) clips[c.name] = c;
             if (asset == null || !clips.ContainsKey("Idle") || !clips.ContainsKey("Walk") || !clips.ContainsKey("Attack"))
             {
                 Debug.LogWarning($"[MOBA Trainer] {fbx} has no Idle/Walk/Attack clips: using the simple model.");
@@ -147,6 +163,7 @@ namespace MobaTrainer.EditorTools
             driver.walkClipSpeed = blenderWalkSpeed * scale;
             driver.walkLength = clips["Walk"].length;
             driver.slotClips = slotClips;
+            if (moves.Exists(c => c.name == "Swap")) { driver.swapHands = 10f / 30f; driver.swapLanded = 20f / 30f; }
             string[] stances = System.Array.ConvertAll(ArsenalData.Names, n => StancePrefix + n);
             if (System.Array.TrueForAll(stances, clips.ContainsKey)) driver.stances = stances;
             string[] walks = System.Array.ConvertAll(ArsenalData.Names, n => WalkPrefix + n);

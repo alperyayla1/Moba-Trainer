@@ -29,6 +29,8 @@ namespace MobaTrainer.Gameplay
         private PlayerAttack attack;
         private PlayerAbilities abilities;
         private EnemyBrain brain;
+        private PlayerController controller;
+        private float danceWeight, danceTime;
         private bool brainChecked;
 
         private Vector3 lastPos;
@@ -49,6 +51,7 @@ namespace MobaTrainer.Gameplay
             attack = GetComponentInParent<PlayerAttack>();
             abilities = GetComponentInParent<PlayerAbilities>();
             brain = GetComponentInParent<EnemyBrain>();
+            controller = GetComponentInParent<PlayerController>();
         }
 
         private void OnEnable()
@@ -109,7 +112,13 @@ namespace MobaTrainer.Gameplay
             squash = Mathf.MoveTowards(squash, 0f, dt * 6f);
             flinch = Mathf.MoveTowards(flinch, 0f, dt * 6f);
 
+            bool dancing = controller != null && controller.Dancing;
+            if (dancing && danceWeight <= 0f) danceTime = 0f;
+            danceWeight = Mathf.MoveTowards(danceWeight, dancing ? 1f : 0f, dt * 4f);
+            danceTime += dt;
+
             Pose(Time.time);
+            if (danceWeight > 0f) Dance(danceTime * 2f, Mathf.SmoothStep(0f, 1f, danceWeight));
         }
 
         private void Face(Vector3 delta, float dt)
@@ -220,6 +229,45 @@ namespace MobaTrainer.Gameplay
             grip = Quaternion.Slerp(grip, Quaternion.Euler(ChGrip), channelWeight);
             grip = Quaternion.Slerp(grip, Quaternion.Euler(CaGrip), cast);
             staffGrip.localRotation = grip;
+        }
+
+        /// <summary>Four moves of eight beats each (120 a minute): sway and snap, arms up, twist, a full turn.</summary>
+        private void Dance(float beat, float w)
+        {
+            float on = Mathf.Sin(beat * Mathf.PI), half = Mathf.Sin(beat * Mathf.PI * 0.5f), dip = Mathf.Abs(on);
+            float at = Mathf.Repeat(beat, 32f);
+            float M(int i)                                         // weight of move i, passed on over the last beat
+            {
+                float d = Mathf.Abs(Mathf.Repeat(at - (i * 8f + 4f) + 16f, 32f) - 16f);
+                return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(4.5f - d));
+            }
+            float sway = M(0), up = M(1), twist = M(2), turn = M(3), sum = Mathf.Max(0.01f, sway + up + twist + turn);
+            sway /= sum; up /= sum; twist /= sum; turn /= sum;
+
+            float bend = 10f + 16f * dip + 8f * up, side = half * (10f * sway + 6f * up + 4f * turn);
+            Blend(legL, new Vector3(-bend - 10f * half * twist, 0f, -6f - side * 0.5f), w);
+            Blend(legR, new Vector3(-bend + 10f * half * twist, 0f, 6f - side * 0.5f), w);
+            Blend(kneeL, new Vector3(bend * 2f, 0f, 0f), w);
+            Blend(kneeR, new Vector3(bend * 2f, 0f, 0f), w);
+            Blend(spine, new Vector3(4f + 5f * dip, half * (8f * sway + 34f * twist), side), w);
+            Blend(neck, new Vector3(-4f + 8f * dip, -half * 20f * twist, -side * 0.6f), w);
+            Vector3 left = new Vector3(-35f - 20f * half, 0f, -18f) * sway + new Vector3(-150f + 18f * on, 0f, -24f) * up
+                + new Vector3(-60f, half * 30f, -12f) * twist + new Vector3(-20f, 0f, -78f) * turn;
+            Vector3 right = new Vector3(-35f + 20f * half, 0f, 18f) * sway + new Vector3(-150f - 18f * on, 0f, 24f) * up
+                + new Vector3(-60f, half * 30f, 12f) * twist + new Vector3(-20f, 0f, 78f) * turn;
+            Blend(armL, left, w);
+            Blend(elbowL, new Vector3(-80f * sway - 20f * up - 90f * twist - 12f * turn, 0f, 0f), w);
+            if (staffGrip == null)
+            {
+                Blend(armR, right, w);
+                Blend(elbowR, new Vector3(-80f * sway - 20f * up - 90f * twist - 12f * turn, 0f, 0f), w);
+            }
+            else Blend(armR, StaffIdleArmR + new Vector3(-14f * dip, 0f, 0f), w);       // the staff keeps the beat on the ground
+
+            if (rigRoot == null) return;
+            rigRoot.localPosition += Vector3.down * (0.05f + 0.05f * dip) * w;
+            float spin = at >= 24f ? 360f * Mathf.SmoothStep(0f, 1f, (at - 25f) / 6f) : 0f;
+            rigRoot.localRotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(0f, spin, 0f), w);
         }
 
         private static void Blend(Transform tr, Vector3 euler, float weight)

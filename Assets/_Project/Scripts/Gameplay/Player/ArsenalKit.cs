@@ -125,11 +125,32 @@ namespace MobaTrainer.Gameplay
 
         // ------------------------------------------------------------------ hands and ammo
 
+        /// <summary>Set by HeroAnimator: the swap clip has not yet passed the weapons on, so the old ones stay in sight.</summary>
+        public bool HandsHeldBack { get; set; }
+        /// <summary>Set by HeroAnimator: empty hands (dancing).</summary>
+        public bool HandsEmpty { get; set; }
+        private int shownMain = -1, shownOff = -1;
+
         private void RefreshHands()
         {
-            for (int i = 0; i < mainModels.Length; i++) if (mainModels[i] != null) mainModels[i].SetActive(i == (int)Main);
-            for (int i = 0; i < offModels.Length; i++) if (offModels[i] != null) offModels[i].SetActive(i == (int)Off);
+            HandsHeldBack = HandsEmpty = false;
+            ShowHands();
             HandsChanged?.Invoke();
+        }
+
+        /// <summary>Looks only; what counts for the shots is Main and Off.</summary>
+        private void ShowHands()
+        {
+            if (HandsHeldBack) return;
+            shownMain = HandsEmpty ? -1 : (int)Main;
+            shownOff = HandsEmpty ? -1 : (int)Off;
+            for (int i = 0; i < mainModels.Length; i++) if (mainModels[i] != null) mainModels[i].SetActive(i == shownMain);
+            for (int i = 0; i < offModels.Length; i++) if (offModels[i] != null) offModels[i].SetActive(i == shownOff);
+        }
+
+        private void LateUpdate()
+        {
+            if (Active && (shownMain != (HandsEmpty ? -1 : (int)Main) || shownOff != (HandsEmpty ? -1 : (int)Off))) ShowHands();
         }
 
         /// <summary>Every weapon keeps its own Q cooldown; the held one's runs on the Q slot.</summary>
@@ -143,7 +164,7 @@ namespace MobaTrainer.Gameplay
             }
             Main = main;
             Off = off;
-            RefreshHands();
+            HandsChanged?.Invoke();                            // the models follow in LateUpdate
         }
 
         private void Spend(W w, int amount)

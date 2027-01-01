@@ -177,21 +177,21 @@ namespace MobaTrainer.EditorTools
             // Lighting & environment ------------------------------------------------
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.Hex(0x8FB0C4);   // cool sky light: shadows lean teal
-            RenderSettings.ambientEquatorColor = Palette.Hex(0x5E7C80);
-            RenderSettings.ambientGroundColor = Palette.Hex(0x33413C);
+            RenderSettings.ambientSkyColor = Palette.Hex(0x9DB0BF);
+            RenderSettings.ambientEquatorColor = Palette.Hex(0x6E7A6E);
+            RenderSettings.ambientGroundColor = Palette.Hex(0x3A3A31);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = Palette.Hex(0x14282C);
-            RenderSettings.fogDensity = 0.0085f;
+            RenderSettings.fogColor = Palette.Hex(0x1A201D);
+            RenderSettings.fogDensity = 0.011f;
 
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.color = Palette.Hex(0xFFEBCB);
-            light.intensity = 1.75f;
+            light.color = Palette.Hex(0xFFF1DC);
+            light.intensity = 1.35f;
             light.shadows = LightShadows.Soft;
-            light.shadowStrength = 0.82f;
+            light.shadowStrength = 0.7f;
             lightGo.transform.rotation = Quaternion.Euler(52f, -32f, 0f);
 
             VolumeProfile profile = BuildVolumeProfile();
@@ -205,7 +205,7 @@ namespace MobaTrainer.EditorTools
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Hex(0x0E1F22);
+            cam.backgroundColor = Palette.Hex(0x131816);
             cam.fieldOfView = 40f;
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 200f;
@@ -290,9 +290,9 @@ namespace MobaTrainer.EditorTools
 
             PlayerController player = BuildPlayer(arenaGo.transform, mats, abilities, indicator, cam);
 
-            BuildEnvironment(arenaGo.transform, mats.particle, mats.floor);
+            BuildEnvironment(arenaGo.transform, mats.particle);
             BuildAtmosphere(arenaGo.transform, mats.particle);
-            MapVariant survivalMap = BuildSurvivalMap(arenaGo.transform, mats.particle, light, floorRenderer);
+            MapVariant survivalMap = BuildSurvivalMap(arenaGo.transform, mats.particle, light);
             // Starfall Circuit is switched off for now (EnableStarfallCircuit); its code stays in Scripts/RiftSurvivor.
             MapVariant starfallMap = EnableStarfallCircuit ? BuildStarfallMap(arenaGo.transform, light) : null;
 
@@ -413,6 +413,14 @@ namespace MobaTrainer.EditorTools
             return m;
         }
 
+        /// <summary>A mesh made at runtime, as one that can be saved.</summary>
+        private static Mesh AssetCopy(Mesh mesh)
+        {
+            Mesh copy = Object.Instantiate(mesh);
+            copy.hideFlags = HideFlags.None;
+            return copy;
+        }
+
         /// <summary>One shared emitter for every spark in the game; FxSystem calls Emit.</summary>
         private static ParticleSystem BuildSparks(Transform parent, Material mat)
         {
@@ -488,23 +496,15 @@ namespace MobaTrainer.EditorTools
             AssetDatabase.AddObjectToAsset(bloom, profile);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.24f);
-            vignette.smoothness.Override(0.55f);
-            vignette.color.Override(Palette.Hex(0x04090C));
+            vignette.intensity.Override(0.36f);
+            vignette.smoothness.Override(0.45f);
+            vignette.color.Override(Color.black);
             AssetDatabase.AddObjectToAsset(vignette, profile);
 
             var grade = profile.Add<ColorAdjustments>(true);
-            grade.saturation.Override(8f);
-            grade.contrast.Override(12f);
-            grade.postExposure.Override(0.12f);
+            grade.saturation.Override(12f);
+            grade.contrast.Override(8f);
             AssetDatabase.AddObjectToAsset(grade, profile);
-
-            // Teal shadows against warm light.
-            var split = profile.Add<SplitToning>(true);
-            split.shadows.Override(Palette.Hex(0x5E7F8C));
-            split.highlights.Override(Palette.Hex(0x8C8272));
-            split.balance.Override(-8f);
-            AssetDatabase.AddObjectToAsset(split, profile);
 
             var tonemap = profile.Add<Tonemapping>(true);
             tonemap.mode.Override(TonemappingMode.Neutral);
@@ -528,10 +528,13 @@ namespace MobaTrainer.EditorTools
             CharacterBuild hero = BuildBlenderHero(visual.transform, "Wayfarer", 3.2344f, wayfarerClips) ?? BuildAnimeHero(visual.transform) ?? BuildCharacter(visual.transform, PlayerLook, false);
             CharacterBuild mage = BuildBlenderHero(visual.transform, "Arcanist", 2.6122f, new[] { "Beam", "RuneBlast", "ShockOrb" }) ?? BuildMageCharacter(visual.transform, false);
             ArmorerBuild armorer = BuildArmorer(visual.transform, parent);
-            // Two more looks for the Wayfarer: the anime model and the Tripo one (same kit).
+            // Every other version of the two, to compare and choose from (same kits).
             CharacterBuild anime = BuildAnimeHero(visual.transform) ?? hero;
             CharacterBuild tripo = BuildTripoHero(visual.transform) ?? hero;
-            foreach (CharacterBuild other in new[] { mage, armorer.body, anime, tripo }) if (other != hero) other.model.gameObject.SetActive(false);
+            CharacterBuild choke = BuildImportedHero(visual.transform, false) ?? hero;
+            CharacterBuild simple = BuildCharacter(visual.transform, PlayerLook, false);
+            CharacterBuild simpleMage = BuildMageCharacter(visual.transform, false);
+            foreach (CharacterBuild other in new[] { mage, armorer.body, anime, tripo, choke, simple, simpleMage }) if (other != hero) other.model.gameObject.SetActive(false);
 
             NewFlat("Shadow", go.transform, m.transparent, ProceduralFlatMesh.Shape.Disc, 0.6f, new Color(0f, 0f, 0f, 0.35f));
             NewFlat("SelectionRing", go.transform, m.transparent, ProceduralFlatMesh.Shape.Ring, 0.7f, Palette.Hex(0x5BD14E, 0.85f), 0.06f, 1f, 0f, 0.02f);
@@ -572,20 +575,27 @@ namespace MobaTrainer.EditorTools
             kit.offModels = armorer.off;
             kit.sentryModels = armorer.sentries;
 
+            HeroRoster.Hero Wayfarer(string title, CharacterBuild look) => new HeroRoster.Hero
+            {
+                displayName = title, attackSound = "atk_wayfarer", model = look.model.gameObject, flashRenderers = look.flashRenderers, q = a.q, w = a.w, e = a.e,
+            };
+            // Arcanist base stats from the reference mage, converted with the Wayfarer's own ratios
+            // (Wayfarer = reference marksman: 600 HP, 325 MS, 550 range, 60 AD -> 600 / 3.25 / 5.5 / 40).
+            // Mage: 575 HP, 340 MS, 525 range, 20% windup, 55 AD. Attack speed is the real one, 0.658 a second with a
+            // ratio of 0.625 (not doubled for the drills like the marksmen's): a mage lives from his spells.
+            HeroRoster.Hero Arcanist(string title, CharacterBuild look) => new HeroRoster.Hero
+            {
+                displayName = title, attackSound = "atk_arcanist", model = look.model.gameObject, flashRenderers = look.flashRenderers, q = a.mageQ, w = a.mageW, e = a.mageE,
+                maxHealth = 575f, moveSpeed = 3.40f, attackRange = 5.25f, attacksPerSecond = 0.658f, attackSpeedRatio = 0.625f / 0.658f, windupFraction = 0.20f,
+                attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
+            };
+
             var roster = go.AddComponent<HeroRoster>();
             roster.heroes = new[]
             {
                 // Order matches Settings > Game > Champion (SettingsPanel.HeroLabels).
-                new HeroRoster.Hero { displayName = "Wayfarer", attackSound = "atk_wayfarer", model = hero.model.gameObject, flashRenderers = hero.flashRenderers, q = a.q, w = a.w, e = a.e },
-                // Arcanist base stats from the reference mage, converted with the Wayfarer's own ratios
-                // (Wayfarer = reference marksman: 600 HP, 325 MS, 550 range, 0.625 AS, 60 AD -> 600 / 3.25 /
-                // 5.5 / 1.25 (2x for drills) / 40). Mage: 575 HP, 340 MS, 525 range, 0.658 AS, 20% windup, 55 AD.
-                new HeroRoster.Hero
-                {
-                    displayName = "Arcanist", attackSound = "atk_arcanist", model = mage.model.gameObject, flashRenderers = mage.flashRenderers, q = a.mageQ, w = a.mageW, e = a.mageE,
-                    maxHealth = 575f, moveSpeed = 3.40f, attackRange = 5.25f, attacksPerSecond = 0.658f * 2f, windupFraction = 0.20f,
-                    attackDamage = 40f * 55f / 60f, survivorADScale = 55f / 60f,
-                },
+                Wayfarer("Wayfarer", hero),
+                Arcanist("Arcanist", mage),
                 // Armorer: 600 HP, 325 MS, 550 range, 0.665 AS, 15.333% windup, 55 AD + 12 from three levels of stat points, same conversion. Q starts as the
                 // first weapon's skill; ArsenalKit keeps it on the held weapon.
                 new HeroRoster.Hero
@@ -596,8 +606,11 @@ namespace MobaTrainer.EditorTools
                     maxHealth = 600f, moveSpeed = 3.25f, attackRange = 5.5f, attacksPerSecond = ArsenalData.ReferenceAttackSpeed * 2f, windupFraction = 0.15333f,
                     attackDamage = 40f * 67f / 60f, survivorADScale = 67f / 60f,
                 },
-                new HeroRoster.Hero { displayName = "Wayfarer (anime)", attackSound = "atk_wayfarer", model = anime.model.gameObject, flashRenderers = anime.flashRenderers, q = a.q, w = a.w, e = a.e },
-                new HeroRoster.Hero { displayName = "Wayfarer (Tripo)", attackSound = "atk_wayfarer", model = tripo.model.gameObject, flashRenderers = tripo.flashRenderers, q = a.q, w = a.w, e = a.e },
+                Wayfarer("Wayfarer (anime)", anime),
+                Wayfarer("Wayfarer (Tripo)", tripo),
+                Wayfarer("Wayfarer (Choke)", choke),
+                Wayfarer("Wayfarer (simple)", simple),
+                Arcanist("Arcanist (simple)", simpleMage),
             };
 
             var controller = go.AddComponent<PlayerController>();
