@@ -30,7 +30,7 @@ namespace MobaTrainer.EditorTools
 
         private static bool IsLoop(string clip) => clip == "Idle" || clip.StartsWith(StancePrefix) || clip.StartsWith(WalkPrefix) || clip == "Barrage" || clip == "Charge" || clip == "Dance";
 
-        private static ModelImporter ImportModel(string path, bool animated)
+        private static ModelImporter ImportModel(string path, bool animated, ModelImporter like = null)
         {
             var importer = AssetImporter.GetAtPath(path) as ModelImporter;
             if (importer == null) return null;
@@ -38,7 +38,16 @@ namespace MobaTrainer.EditorTools
             var type = animated ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
             if (importer.animationType != type) { importer.animationType = type; dirty = true; }
             if (importer.materialImportMode != ModelImporterMaterialImportMode.None) { importer.materialImportMode = ModelImporterMaterialImportMode.None; dirty = true; }
-            if (!importer.bakeAxisConversion) { importer.bakeAxisConversion = true; dirty = true; }
+            bool bake = like == null || like.bakeAxisConversion;
+            if (importer.bakeAxisConversion != bake) { importer.bakeAxisConversion = bake; dirty = true; }
+            // Without a mesh the armature is the only root and would be left out of the bone paths.
+            if (like != null && !importer.preserveHierarchy) { importer.preserveHierarchy = true; dirty = true; }
+            if (like != null && (importer.globalScale != like.globalScale || importer.useFileScale != like.useFileScale))
+            {
+                importer.globalScale = like.globalScale;
+                importer.useFileScale = like.useFileScale;
+                dirty = true;
+            }
             if (animated)
             {
                 // Every key as it was made: leaving keys out saves a little memory, but makes slow movement tremble.
@@ -72,9 +81,18 @@ namespace MobaTrainer.EditorTools
         {
             var found = new List<AnimationClip>();
             string path = dir + name + "_Moves.fbx";
-            if (ImportModel(path, true) == null) return found;
+            if (ImportModel(path, true, AssetImporter.GetAtPath(dir + name + ".fbx") as ModelImporter) == null) return found;
+            var body = AssetDatabase.LoadAssetAtPath<GameObject>(dir + name + ".fbx");
             foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(path))
-                if (o is AnimationClip c && !c.name.StartsWith("__preview__")) found.Add(c);
+            {
+                if (!(o is AnimationClip c) || c.name.StartsWith("__preview__")) continue;
+                found.Add(c);
+                int lost = 0;
+                string first = null;
+                foreach (EditorCurveBinding b in AnimationUtility.GetCurveBindings(c))
+                    if (body != null && body.transform.Find(b.path) == null) { lost++; first = first ?? b.path; }
+                if (lost > 0) Debug.LogWarning($"[MOBA Trainer] {path}, {c.name}: {lost} curves find no bone in {name}, first \"{first}\".");
+            }
             return found;
         }
 

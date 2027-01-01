@@ -549,3 +549,11 @@ Fallback when an FBX is missing: the primitive Arcanist and AnimeHero models.
 **Between clips (`PoseBlend`, all heroes):** no cross-fades. The Animator jumps to the new clip at once, so hit frames stay exact; the difference to the old pose, with its place and its speed, runs out along a curve that starts and ends without a jerk. An attack or skill while moving does not restart the walk. Inside a clip the body passes its key poses in motion and only rests where a movement turns round (`keyed` in `hero_lib.py`). Clips are imported without keyframe reduction, because it makes slow movement tremble.
 
 **Aim drills:** mouse events are taken one by one in the order they came in, so a click counts exactly where the crosshair was, also in the middle of a fast flick. A crosshair with a dark outline, a short flash and a shrinking ball on every hit, one clock and one score at the top. While a drill runs, the frame limit is twice the one in the settings (at most 300). Leaving a drill goes back to the list of aim drills.
+
+## 22. Dances, the swap leap and every hero version
+
+- **Roster** (`HeroRoster`, Settings > Game > Champion): 0 Wayfarer, 1 Arcanist, 2 Armorer, 3 Wayfarer (anime), 4 Wayfarer (Tripo), 5 Wayfarer (Choke), 6 Wayfarer (simple), 7 Arcanist (simple). The last five only differ in looks; they are there to choose from. Removing one means its line in `BuildPlayer`, both label lists in `SettingsPanel` and `SettingsData.HeroCount`. Saves store the index, so remove from the end or migrate.
+- **Dance:** Ctrl + 3 (fixed chord, never also item key 3). He stands still, without idle attacks, until the next order, spell or death. `PlayerController.Dancing` is the only state.
+- **Clips:** `<hero>_Moves.fbx` next to the model holds only the skeleton and the added clips (`Dance`, the Armorer's `Swap`), made by `Design Preview/Heroes/dances.py`. A clip there replaces one of the same name in the main FBX. The simple models dance in `CharacterAnimator.Dance`.
+- **Swap:** a leap of the whole body, also on the move. The weapons count as swapped at once; the models change hands at frame 10 (`swapHands`) and the legs are free again at frame 20 (`swapLanded`).
+- **Arcanist attack speed:** 0.658 a second, ratio 0.625, 20% windup, missile speed 2000, as on the reference mage's wiki page. Not doubled for the drills like the marksmen's.

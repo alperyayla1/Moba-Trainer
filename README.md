@@ -23,6 +23,7 @@ Made with **Unity 6000.5.4f1** (URP, Input System). All characters, abilities, a
 | Armorer, Practice Tool: 1 - 5 | Put that weapon in the main hand (Longsight, Leech, Anchor, Cinder, Halo) |
 | D or F | Blink (choose in Settings) |
 | S / H | Stop / Hold |
+| Ctrl + 3 | Dance, until the next order |
 | Y / Space | Camera lock / centre |
 | F5 | Restart drill |
 | Esc | Pause |
